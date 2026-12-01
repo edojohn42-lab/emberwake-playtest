@@ -160,6 +160,29 @@ button.ghost { background: #131e33; color: #ffd75e; border: 2px solid #d9a441; }
 .booncard .code { font-family: 'Anton'; font-size: 24px; color: #f5b93f; }
 .booncard .bn2 { font-family: 'Anton'; font-size: 14.5px; color: #fff; margin: 2px 0; }
 .booncard .bd { font-size: 11.5px; font-weight: 700; color: #c8d2e0; line-height: 1.35; }
+/* compact layout: panels shrink and reflow, nothing overlaps */
+@media (max-width: 1080px) {
+  #stats { width: 232px; } #stats .lab { font-size: 14px; width: 64px; } #stats .num { font-size: 17px; width: 28px; }
+  #banner { width: 400px; } #bnTitle { font-size: 21px; } #bnSub { font-size: 11px; }
+  #dialwrap { width: 148px; } #dial { width: 118px; height: 118px; } #dialDay { font-size: 16px; }
+  #centerbottom { width: 470px; } #lordP { width: 240px; top: 218px; }
+  #beaconP { width: 178px; } #inhand { width: 158px; }
+  #msg { width: 92vw; font-size: 17px; }
+  .ledger { width: min(620px, 94vw); }
+  #titleScr h1 { font-size: 58px; }
+}
+@media (max-width: 760px) {
+  #stats { width: 178px; padding: 6px 8px; } #stats .note { display: none; } #stats .lab { font-size: 12px; width: 52px; } #stats .num { font-size: 14px; width: 22px; }
+  #banner { width: 300px; padding: 6px 8px 8px; } #bnTitle { font-size: 16.5px; } #bnSub { font-size: 10px; }
+  #dialwrap { width: 106px; padding: 6px 6px; } #dial { width: 82px; height: 82px; } #dialDay { font-size: 13px; } #dialSub { font-size: 10px; }
+  #centerbottom { width: 330px; } #nbManifest { display: none; } #nbLine { font-size: 12.5px; } #nbPips .pip { width: 11px; height: 15px; }
+  #beaconP { width: 172px; padding: 6px 8px; } #inhand { width: 138px; padding: 6px 8px; } #ihName { font-size: 15px; } .keyrow { font-size: 10px; }
+  #lordP { width: 205px; top: 190px; }
+  #titleScr h1 { font-size: 42px; } #titleScr .story { font-size: 12.5px; padding: 0 14px; } #titleScr .mani { font-size: 13.5px; padding: 8px 12px; } #titleScr .keys { flex-wrap: wrap; justify-content: center; padding: 0 10px; }
+  .footbar { font-size: 14.5px; }
+  #craftScr { padding: 8px 8px 44px; } #craftRail { width: 196px; } #craftCols { zoom: .72; }
+  #runScr h2 { font-size: 26px; }
+}
 </style>
 </head>
 <body>
@@ -223,7 +246,7 @@ button.ghost { background: #131e33; color: #ffd75e; border: 2px solid #d9a441; }
   Four lords walk with it. Each one has an answer, and every answer can be built.</p>
   <div class="mani" id="titleMani"></div>
   <button id="btnStart">BEGIN THE FIRST DAY</button>
-  <div class="keys"><span><span class="key">A</span><span class="key">D</span> WALK</span><span><span class="key">SHIFT</span> RUN (HUNGER ×3.5)</span><span><span class="key">SPACE</span> SWING</span><span><span class="key">E</span> GATHER</span><span><span class="key">F</span> FEED FIRE</span><span><span class="key">C</span> CRAFT</span><span><span class="key">M</span> THE RUN</span></div>
+  <div class="keys"><span><span class="key">ENTER</span> BEGIN</span><span><span class="key">A</span><span class="key">D</span> WALK</span><span><span class="key">SHIFT</span> RUN (HUNGER ×3.5)</span><span><span class="key">SPACE</span> SWING</span><span><span class="key">E</span> GATHER</span><span><span class="key">F</span> FEED FIRE</span><span><span class="key">C</span> CRAFT</span><span><span class="key">M</span> THE RUN</span></div>
   <div class="footbar" id="titleFoot"></div>
 </div>
 
@@ -260,7 +283,7 @@ button.ghost { background: #131e33; color: #ffd75e; border: 2px solid #d9a441; }
 <div class="screen centerScr" id="dawnScr">
   <div class="panel ledger"><h2 id="dawnTitle">NIGHT 1 HELD</h2>
     <div id="dawnStats"></div>
-    <div style="font-family:'Anton';font-size:16px;color:#f5b93f;margin-top:12px">CHOOSE WHAT THE DAWN TEACHES YOU</div>
+    <div style="font-family:'Anton';font-size:16px;color:#f5b93f;margin-top:12px">CHOOSE WHAT THE DAWN TEACHES YOU — CLICK, OR PRESS 1 · 2 · 3</div>
     <div id="dawnCards"></div>
     <div class="dim" style="font-size:12px;font-weight:700" id="dawnTomorrow"></div>
   </div>

@@ -1,4 +1,3 @@
-// EMBERWAKE v2 — audio.mjs: every sound is synthesized with WebAudio. No files, no network.
 let ctx = null, muted = false;
 function ac() { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); return ctx; }
 function tone(freq, dur, type = 'sine', gain = 0.12, slide = 0) {

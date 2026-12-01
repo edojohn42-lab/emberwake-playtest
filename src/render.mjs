@@ -283,7 +283,9 @@ export function drawWorld(cv, g) {
       ctx.fillStyle = dg; ctx.fillRect(Math.max(0, edgeX - 120), 0, W - Math.max(0, edgeX - 120), H);
     }
   }
-  for (const n of g.nodes) { if (n.left <= 0) continue; const x = sx(n.pos); if (x < -40 || x > W + 40) continue; drawNode(ctx, n, x, sy(n.pos), dark); }
+  for (const n of g.nodes) { if (n.left <= 0) continue; const x = sx(n.pos); if (x < -40 || x > W + 40) continue; drawNode(ctx, n, x, sy(n.pos), dark);
+    const pu = 1 + Math.sin(g.t * 3.2 + n.pos) * 0.16;
+    ctx.strokeStyle = 'rgba(255,215,94,.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, sy(n.pos) + 4, 16 * pu, 5.5 * pu, 0, 0, 7); ctx.stroke(); ctx.lineWidth = 1; }
   for (const s of g.structures) { const x = sx(s.pos); if (x < -60 || x > W + 60) continue; drawStructure(ctx, g, s, x, sy(s.pos)); }
   drawBeacon(ctx, g, sx(0), sy(0), dark);
   const dayF = g.inNight ? 1 : 0.38;
@@ -347,6 +349,26 @@ export function drawWorld(cv, g) {
     ctx.fillStyle = pp.col; ctx.fillText(pp.text, x, sy(pp.pos) - 112 - pp.t * 26);
     ctx.globalAlpha = 1;
   }
+  if (g.screen === 'play') {
+    let bn = null, bd = 7;
+    for (const n of g.nodes) { if (n.left <= 0) continue; const d = Math.abs(dist(n.pos, p.pos)); if (d < bd) { bd = d; bn = n; } }
+    let label = null;
+    if (bn) label = 'E — GATHER ' + Object.keys(bn.yields).map(m => MATERIALS[m][0]).join(' + ');
+    else if (Math.abs(dist(0, p.pos)) < 8 && beaconNext(g)) label = 'E — RAISE THE BEACON: ' + beaconNext(g).name;
+    if (label) {
+      ctx.font = '800 14px "Segoe UI"'; const w = ctx.measureText(label).width + 24, y0 = groundY(H, 0) - 200;
+      ctx.fillStyle = 'rgba(9,16,32,.94)'; ctx.strokeStyle = '#ffd75e'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.roundRect(cx - w / 2, y0, w, 27, 7); fin(ctx);
+      ctx.fillStyle = '#ffd75e'; ctx.textAlign = 'center'; ctx.fillText(label, cx, y0 + 19);
+    }
+    const arrowTo = (pos, col, text) => { const x = sx(pos); if (x > -30 && x < W + 30) return; const dir = x < 0 ? -1 : 1, ax = dir < 0 ? 27 : W - 27, ay = H * 0.52 + Math.sin(g.t * 3) * 5;
+      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(ax + dir * 13, ay); ctx.lineTo(ax - dir * 9, ay - 9); ctx.lineTo(ax - dir * 9, ay + 9); ctx.closePath(); ctx.fill();
+      ctx.font = '800 10.5px "Segoe UI"'; ctx.textAlign = 'center'; ctx.fillText(text, ax, ay + 25); };
+    let fs = null, fd = 1e9;
+    for (const s of g.structures) { const r = RECIPE[s.id]; if (r && r.fx.fuel) { const d = Math.abs(dist(s.pos, p.pos)); if (d < fd) { fd = d; fs = s; } } }
+    if (fs) arrowTo(fs.pos, '#ffb84d', 'FIRE');
+    if (!g.beaconLit) arrowTo(0, '#ffd75e', 'BEACON');
+  }
 }
 
 function drawNode(ctx, n, x, y, dark) {
@@ -408,6 +430,7 @@ function drawBeacon(ctx, g, x, y, dark) {
   if (x < -90 || x > ctx.canvas.width + 90) return;
   ctx.save(); ctx.translate(x, y); ctx.scale(1.42, 1.42); ctx.lineWidth = 2.2; ctx.strokeStyle = '#20242c';
   const h = [0, 26, 74, 96, 118, 132][g.beacon];
+  if (!g.beaconLit) { const pg = ctx.createLinearGradient(0, -195, 0, 0); pg.addColorStop(0, 'rgba(255,215,94,0)'); pg.addColorStop(1, 'rgba(255,215,94,.30)'); ctx.fillStyle = pg; ctx.fillRect(-3.5, -195, 7, 195); }
   ctx.fillStyle = '#6e5830'; ctx.fillRect(-20, -8, 40, 8);
   if (g.beacon >= 1) { ctx.fillStyle = '#7d8590'; ctx.beginPath(); ctx.moveTo(-16, -8); ctx.lineTo(-9, -30); ctx.lineTo(9, -30); ctx.lineTo(16, -8); ctx.closePath(); fin(ctx); }
   if (g.beacon >= 2) { ctx.strokeStyle = '#6e4f35'; ctx.beginPath(); ctx.moveTo(-4, -30); ctx.lineTo(-4, -76); ctx.moveTo(4, -30); ctx.lineTo(4, -76); ctx.moveTo(-9, -52); ctx.lineTo(9, -52); ctx.stroke(); }
@@ -888,7 +911,7 @@ function drawPlayer(ctx, g, x, y, dark) {
     ctx.strokeStyle = `rgba(255,198,120,${rimA})`; ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.moveTo(9, -44); ctx.lineTo(7, -15); ctx.stroke(); ctx.lineWidth = 2.2; ctx.strokeStyle = '#14161c';
   }
-  if (p.swingT > 0.2) {
+  if (p.swingT > 0.05) {
     limb(ctx, 7, -41, 13.5, -36, 15, -46, 3.1, '#e07b2e');
     ctx.fillStyle = '#f2c894'; ctx.beginPath(); ctx.arc(15, -46.5, 2.1, 0, 7); ctx.fill();
   } else {
@@ -909,7 +932,7 @@ function drawPlayer(ctx, g, x, y, dark) {
     ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(13, -34, 15, 0, 7); ctx.fill(); ctx.restore();
     ctx.fillStyle = '#ffd75e'; ctx.beginPath(); ctx.arc(13, -34, 3.6, 0, 7); ctx.fill();
   }
-  if (p.swingT > 0.2) { ctx.strokeStyle = '#e8ecf2'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(10, -30, 22, -0.7, 0.8); ctx.stroke(); }
+  if (p.swingT > 0.05) { const a = 1 - p.swingT / 0.45; ctx.strokeStyle = 'rgba(232,236,242,.95)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(10, -30, 25, -1 + a * 0.9, 0.5 + a * 0.9); ctx.stroke(); ctx.strokeStyle = 'rgba(255,215,94,.5)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(10, -30, 19, -0.8 + a * 0.9, 0.4 + a * 0.9); ctx.stroke(); }
   ctx.restore();
   if (p.hurtT > 0) { ctx.fillStyle = 'rgba(255,60,40,.16)'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
 }
@@ -958,6 +981,9 @@ function drawDialBase(ctx, g, cx, cy, R, big) {
   const ba = th(0), bx = Math.cos(ba) * (R - (big ? 21 : 11)), by = Math.sin(ba) * (R - (big ? 21 : 11));
   ctx.fillStyle = '#ffd75e'; ctx.beginPath(); ctx.moveTo(bx - 6, by + 5); ctx.lineTo(bx, by - 6); ctx.lineTo(bx + 6, by + 5); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(0, -R - 2); ctx.lineTo(-6, -R + 9); ctx.lineTo(6, -R + 9); ctx.closePath(); ctx.fill();
+  let fs2 = null, fd2 = 1e9;
+  for (const s of g.structures) { const r = RECIPE[s.id]; if (r && r.fx.fuel) { const d = Math.abs(dist(s.pos, g.player.pos)); if (d < fd2) { fd2 = d; fs2 = s; } } }
+  if (fs2) { const fa = th(fs2.pos); ctx.fillStyle = '#ff9a3c'; ctx.beginPath(); ctx.arc(Math.cos(fa) * (R - (big ? 21 : 11)), Math.sin(fa) * (R - (big ? 21 : 11)), big ? 5 : 3.4, 0, 7); ctx.fill(); }
   ctx.restore();
 }
 export function drawDial(g) { const cv = $('dial'); if (cv) drawDialBase(cv.getContext('2d'), g, 82, 82, 74, false); }

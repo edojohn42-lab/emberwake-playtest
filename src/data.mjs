@@ -1,13 +1,7 @@
-// EMBERWAKE v2 — data.mjs: every counted list the game prints on its banners.
-// Materials, recipes, structures, creatures, biomes, nights, night lords, feats and
-// dawn boons live here and nowhere else, so the manifest numbers on screen are the
-// real lengths of these tables. All names and prose are this game's own.
 
-export const RING = 1200; // paces around the whole island ring
+export const RING = 1200;
 export const RUN_SPEED = 62, WALK_SPEED = 30, NIGHT_SPEED = 11, NIGHT_WIDTH = 640;
 
-// ---------------------------------------------------------------- materials
-// id: [name, chip code, colour]
 export const MATERIALS = {
   wood:     ['WOOD', 'WD', '#b5772e'], fibre: ['PALM FIBRE', 'FB', '#7fae4c'],
   flint:    ['FLINT', 'FL', '#9aa3ad'], stone: ['STONE', 'ST', '#7d8590'],
@@ -23,8 +17,6 @@ export const MATERIALS = {
 };
 export const MAT_IDS = Object.keys(MATERIALS);
 
-// ---------------------------------------------------------------- biomes
-// 8 stretches of 150 paces each, starting at the beacon ruin.
 export const BIOMES = [
   { name: 'THE POINT',       ground: '#8a7a4a', dark: '#5d5233', note: 'THE OLD LIGHT STATION' },
   { name: 'PALMREACH',       ground: '#4d8f3f', dark: '#2f5c27', note: 'PALMS AND FALLEN FRUIT' },
@@ -37,14 +29,8 @@ export const BIOMES = [
 ];
 export const biomeAt = p => BIOMES[Math.floor(((p % RING) + RING) % RING / 150) % 8];
 
-// ---------------------------------------------------------------- recipes
-// cat: EDGE | FLAME | KITCHEN | RIM | STATIONS | GEAR counts as its own column set:
-// the craft screen shows six columns: EDGE, FLAME, KITCHEN, RIM & CAMP, STATIONS, GEAR.
-// use: where the thing works. kind: tool | light | food | care | structure | station | process | gear
-// fx: effect numbers read by world.mjs (dmg, light radius, fuel, hp block, heal, eat...)
 export const CATS = ['EDGE', 'FLAME', 'KITCHEN', 'RIM & CAMP', 'STATIONS', 'GEAR'];
 export const RECIPES = [
-  // EDGE — tools and weapons, stone tier then cinder tier
   { id: 'knife',   name: 'FLINT KNIFE',   cat: 'EDGE', use: 'IN THE HAND', kind: 'tool', cost: { flint: 1 }, role: 'CUTS FIBRE AND SINEW FAST', fx: { dmg: 6, gather: 1.4 } },
   { id: 'axe',     name: 'STONE AXE',     cat: 'EDGE', use: 'IN THE HAND', kind: 'tool', cost: { flint: 1, wood: 1 }, role: 'FELLS PALMS, SPLITS DEADWOOD', fx: { dmg: 8, gather: 1.8 } },
   { id: 'pick',    name: 'STONE PICK',    cat: 'EDGE', use: 'IN THE HAND', kind: 'tool', cost: { flint: 2, wood: 1 }, role: 'CRACKS BOULDERS AND ORE SEAMS', fx: { dmg: 7, mine: 1.8 } },
@@ -54,7 +40,6 @@ export const RECIPES = [
   { id: 'cpick',   name: 'CINDER PICK',   cat: 'EDGE', use: 'AT THE FORGE', kind: 'tool', cost: { iron: 1, wood: 1 }, role: 'ORE AND STONE COME EASY', fx: { dmg: 12, mine: 2.6 } },
   { id: 'cspear',  name: 'CINDER SPEAR',  cat: 'EDGE', use: 'AT THE FORGE', kind: 'tool', cost: { iron: 1, wood: 2 }, role: 'ANSWERS THE SPIRE WRAITH', fx: { dmg: 20, reach: 1.6 } },
   { id: 'harpoon', name: 'BONE HARPOON',  cat: 'EDGE', use: 'IN THE HAND', kind: 'tool', cost: { bone: 2, sinew: 1 }, role: 'ANSWERS THE DROWNER AT THE SHORE', fx: { dmg: 16, reach: 1.4 } },
-  // FLAME — light, the one thing the dark respects
   { id: 'torch',     name: 'TORCH',        cat: 'FLAME', use: 'IN THE HAND', kind: 'light', cost: { wood: 1, resin: 1 }, role: 'A SMALL SUN YOU CARRY', fx: { light: 55, burn: 90 } },
   { id: 'campfire',  name: 'CAMPFIRE',     cat: 'FLAME', use: 'PLACED ON THE RIM', kind: 'structure', cost: { stone: 2, wood: 2 }, role: 'THE HEART OF EVERY CAMP', fx: { light: 95, fuel: 240, cook: 1 } },
   { id: 'brazier',   name: 'EMBER BRAZIER', cat: 'FLAME', use: 'PLACED ON THE RIM', kind: 'structure', cost: { stone: 3, charcoal: 2 }, role: 'BURNS SLOW, HOLDS A WIDE RING', fx: { light: 120, fuel: 420 } },
@@ -65,7 +50,6 @@ export const RECIPES = [
   { id: 'hearth',    name: 'ROOFED HEARTH', cat: 'FLAME', use: 'PLACED ON THE RIM', kind: 'structure', cost: { stone: 4, wood: 2 }, role: 'RAIN CANNOT REACH THIS FIRE', fx: { light: 110, fuel: 360, cook: 1, roofed: 1 } },
   { id: 'mothlamp',  name: 'MOTH LANTERN', cat: 'FLAME', use: 'PLACED ON THE RIM', kind: 'structure', cost: { glass: 1, moss: 1 }, role: 'ASHMOTHS COME HERE AND STAY', fx: { light: 60, fuel: 0, mothtrap: 1 } },
   { id: 'pyre',      name: 'SIGNAL PYRE', cat: 'FLAME', use: 'PLACED ON THE RIM', kind: 'structure', cost: { wood: 6, resin: 2 }, role: 'THE WIDEST LIGHT ON THE RING, BRIEF AND BRAVE', fx: { light: 170, fuel: 150 } },
-  // KITCHEN — food and care, cooked at a fire
   { id: 'cooked',  name: 'COOKED MEAT',  cat: 'KITCHEN', use: 'AT A FIRE', kind: 'food', cost: { meat: 1 }, role: 'RESTORES 34 HUNGER', fx: { eat: 34 } },
   { id: 'stew',    name: 'HEARTH STEW',  cat: 'KITCHEN', use: 'AT A FIRE', kind: 'food', cost: { meat: 1, berry: 2, salt: 1 }, role: 'RESTORES 55 HUNGER, WARMS YOU', fx: { eat: 55, warm: 20 } },
   { id: 'salted',  name: 'SALTED MEAT',  cat: 'KITCHEN', use: 'AT A FIRE', kind: 'food', cost: { meat: 1, salt: 1 }, role: 'KEEPS ALL WATCH, RESTORES 40', fx: { eat: 40 } },
@@ -74,7 +58,6 @@ export const RECIPES = [
   { id: 'bandage', name: 'FIBRE BANDAGE', cat: 'KITCHEN', use: 'IN THE HAND', kind: 'care', cost: { fibre: 2 }, role: 'MENDS 25 HEALTH', fx: { heal: 25 } },
   { id: 'poultice', name: 'MOSS POULTICE', cat: 'KITCHEN', use: 'IN THE HAND', kind: 'care', cost: { moss: 2, berry: 1 }, role: 'MENDS 45 HEALTH, SLOWLY', fx: { heal: 45 } },
   { id: 'saltpack', name: 'SALT PACK',   cat: 'KITCHEN', use: 'IN THE HAND', kind: 'care', cost: { salt: 1, fibre: 1 }, role: 'STOPS A WRAITH’S CHILL, +WARMTH', fx: { heal: 12, warm: 30 } },
-  // RIM & CAMP — walls and camp structures placed on the ring
   { id: 'palisade', name: 'PALISADE',    cat: 'RIM & CAMP', use: 'PLACED ON THE RIM', kind: 'structure', cost: { wood: 3 }, role: 'HOUNDS MUST STOP AND CLAW', fx: { hp: 60, wall: 1 } },
   { id: 'stonewall', name: 'STONE WALL', cat: 'RIM & CAMP', use: 'PLACED ON THE RIM', kind: 'structure', cost: { stone: 6 }, role: 'ONLY A LORD STEPS OVER THIS', fx: { hp: 160, wall: 1 } },
   { id: 'thornrow', name: 'THORN ROW',   cat: 'RIM & CAMP', use: 'PLACED ON THE RIM', kind: 'structure', cost: { fibre: 2, flint: 1 }, role: 'ANSWERS THE CANDLE-EATER', fx: { hp: 30, thorn: 6 } },
@@ -87,7 +70,6 @@ export const RECIPES = [
   { id: 'garden',  name: 'GARDEN BED',   cat: 'RIM & CAMP', use: 'PLACED ON THE RIM', kind: 'structure', cost: { wood: 2, berry: 2 }, role: 'BERRIES RETURN EVERY DAWN', fx: { garden: 1 } },
   { id: 'snare',   name: 'SNARE LINE',   cat: 'RIM & CAMP', use: 'PLACED ON THE RIM', kind: 'structure', cost: { sinew: 2, wood: 1 }, role: 'CATCHES RATS AND CRABS BY ITSELF', fx: { snare: 1 } },
   { id: 'roof',    name: 'RAIN ROOF',    cat: 'RIM & CAMP', use: 'PLACED ON THE RIM', kind: 'structure', cost: { wood: 3, hide: 1 }, role: 'FIRES UNDER IT IGNORE THE RAIN', fx: { roof: 1 } },
-  // STATIONS — the bench, the kiln, the forge, and what they make
   { id: 'bench',   name: 'MAKER’S BENCH', cat: 'STATIONS', use: 'PLACED ON THE RIM', kind: 'station', cost: { wood: 3, stone: 1 }, role: 'UNLOCKS BENCH WORK', fx: { station: 'bench' } },
   { id: 'kiln',    name: 'KILN',         cat: 'STATIONS', use: 'PLACED ON THE RIM', kind: 'station', cost: { stone: 6, clay: 2 }, role: 'FIRES BRICK, GLASS AND CHARCOAL', fx: { station: 'kiln' } },
   { id: 'forge',   name: 'FORGE',        cat: 'STATIONS', use: 'PLACED ON THE RIM', kind: 'station', cost: { brick: 4, stone: 4, ore: 2 }, role: 'SMELTS CINDER IRON', fx: { station: 'forge' } },
@@ -95,7 +77,6 @@ export const RECIPES = [
   { id: 'glass',   name: 'GLASS',        cat: 'STATIONS', use: 'AT THE KILN', kind: 'process', cost: { sand: 2 }, role: 'FOR LANTERNS, LENSES AND THE LAMP', fx: { gives: 'glass' } },
   { id: 'iron',    name: 'CINDER IRON',  cat: 'STATIONS', use: 'AT THE FORGE', kind: 'process', cost: { ore: 2, charcoal: 1 }, role: 'THE CINDER TIER OF EVERY TOOL', fx: { gives: 'iron' } },
   { id: 'charcoal', name: 'CHARCOAL',    cat: 'STATIONS', use: 'AT THE KILN', kind: 'process', cost: { wood: 2 }, role: 'HOT FUEL FOR BRAZIERS AND FORGES', fx: { gives: 'charcoal' } },
-  // GEAR — worn things
   { id: 'coat',    name: 'HIDE COAT',    cat: 'GEAR', use: 'WORN', kind: 'gear', cost: { hide: 3, sinew: 1 }, role: 'WARMTH FALLS HALF AS FAST', fx: { coat: 1 } },
   { id: 'cloak',   name: 'FEATHER CLOAK', cat: 'GEAR', use: 'WORN', kind: 'gear', cost: { feather: 4, fibre: 2 }, role: 'RUN QUIET: HUNTERS NOTICE YOU LATE', fx: { cloak: 1 } },
   { id: 'boots',   name: 'SINEW BOOTS',  cat: 'GEAR', use: 'WORN', kind: 'gear', cost: { sinew: 2, hide: 1 }, role: '+5 TO YOUR RUN, PRINTED AND TRUE', fx: { boots: 1 } },
@@ -104,8 +85,6 @@ export const RECIPES = [
 export const RECIPE = Object.fromEntries(RECIPES.map(r => [r.id, r]));
 export const STRUCTURES = RECIPES.filter(r => r.kind === 'structure' || r.kind === 'station');
 
-// ---------------------------------------------------------------- creatures
-// when: day | night | dusk. fears: light radius stops it. label: the live tag line.
 export const CREATURES = [
   { id: 'crab',    name: 'SHORE CRAB',   when: 'day',   speed: 8,  hp: 10, dmg: 0,  fears: false, label: 'PINCHES ONLY IF CORNERED', drops: { meat: 1, shell: 1 }, col: '#c8553d', size: 12 },
   { id: 'gull',    name: 'SKY GULL',     when: 'day',   speed: 22, hp: 6,  dmg: 0,  fears: false, label: 'STEALS NOTHING. THIS TIME', drops: { feather: 2 }, col: '#dfe6ea', size: 11 },
@@ -124,7 +103,6 @@ export const CREATURES = [
 ];
 export const CREATURE = Object.fromEntries(CREATURES.map(c => [c.id, c]));
 
-// ---------------------------------------------------------------- nights & lords
 export const NIGHTS = [
   { n: 1,  hunters: 2,  mix: 'UMBRALINGS ONLY' },
   { n: 2,  hunters: 3,  mix: 'UMBRALINGS, ONE HOUND' },
@@ -154,7 +132,6 @@ export const LORDS = {
     moves: ['COME DOWN FROM THE SPIRE', 'WALK TO THE BRIGHTEST LIGHT', 'STEP OVER EVERY WALL', 'TAKE THE FIRE APART', 'LEAVE AT DAWN'] },
 };
 
-// ---------------------------------------------------------------- beacon
 export const BEACON_STAGES = [
   { name: 'FOUNDATION', cost: { stone: 6 } },
   { name: 'MAST',       cost: { wood: 6, iron: 1 } },
@@ -163,7 +140,6 @@ export const BEACON_STAGES = [
   { name: 'FIRST LIGHT', cost: { oil: 2, charcoal: 2 } },
 ];
 
-// ---------------------------------------------------------------- feats
 export const FEATS = [
   ['firstcut', 'FIRST CUT', 'Gather anything at all'], ['fullhands', 'FULL HANDS', 'Carry 10 kinds at once'],
   ['firstflame', 'FIRST FLAME', 'Light your first fire'], ['feddark', 'FED THE DARK', 'Feed a fire at night'],
@@ -181,8 +157,6 @@ export const FEATS = [
   ['longlap', 'THE LONG LAP', 'Run the whole ring in one go'], ['saltborn', 'SALT OF THE SHORE', 'Gather salt from the pans'],
 ];
 
-// ---------------------------------------------------------------- boons
-// code, name, one-line effect. Effects are read by world.mjs through flags.
 export const BOONS = [
   ['WK', 'WARM KITCHEN', 'Cooked food restores a quarter more'], ['HL', 'HARD LABOUR', 'Gathering brings +1 of the base stuff'],
   ['FT', 'FAST FEET', '+6 to your run, printed and true'], ['EM', 'EMBER SKIN', 'Warmth drains a third slower'],
@@ -198,8 +172,6 @@ export const BOONS = [
 ];
 export const BOON = Object.fromEntries(BOONS.map(b => [b[0], b]));
 
-// ---------------------------------------------------------------- gather nodes
-// kind: [display name, biome indexes it grows in, yields, seconds to work, tool bonus tag]
 export const NODES = [
   ['palm', 'PALM', [0, 1, 7], { wood: 2, fibre: 1 }, 'gather'], ['deadwood', 'DEADWOOD', [1, 3, 7], { wood: 2 }, 'gather'],
   ['flints', 'FLINT SCATTER', [0, 4, 7], { flint: 2 }, 'gather'], ['boulder', 'BOULDER', [0, 4, 5], { stone: 3 }, 'mine'],

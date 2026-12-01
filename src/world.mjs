@@ -1,11 +1,8 @@
-// EMBERWAKE v2 — world.mjs: the whole simulation. A 1,200-pace ring, a dark sector
-// that walks it at a printed speed, fires that hold the dark back, hunters that wait
-// at the light's edge, lords that telegraph their moves, and a five-stage beacon.
 import { RING, RUN_SPEED, WALK_SPEED, NIGHT_SPEED, NIGHT_WIDTH, MATERIALS, RECIPES, RECIPE,
   CREATURES, CREATURE, NIGHTS, LORDS, BEACON_STAGES, FEATS, BOONS, BOON, NODES, biomeAt } from './data.mjs';
 
 export const mod = (a, n) => ((a % n) + n) % n;
-export const dist = (a, b) => { const d = mod(a - b, RING); return d > RING / 2 ? d - RING : d; }; // signed shortest
+export const dist = (a, b) => { const d = mod(a - b, RING); return d > RING / 2 ? d - RING : d; };
 export const fmt = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -40,7 +37,6 @@ export function addItem(g, id, n = 1) {
 export function popup(g, pos, text, col = '#ffd75e') { g.popups.push({ pos, text, col, t: 0 }); if (g.popups.length > 8) g.popups.shift(); }
 function unlock(g, id) { if (!g.feats[id]) { g.feats[id] = true; popup(g, g.player.pos, 'FEAT: ' + FEATS.find(f => f[0] === id)[1], '#ffd75e'); } }
 
-// ------------------------------------------------------------- light & fire
 export function lights(g) {
   const out = [];
   for (const s of g.structures) {
@@ -59,7 +55,6 @@ export function brightestLight(g, from) {
   return best;
 }
 
-// ------------------------------------------------------------- crafting
 export function stationNear(g, use) {
   const near = (pred, r = 7) => g.structures.some(s => pred(s) && Math.abs(dist(s.pos, g.player.pos)) < r);
   if (use === 'IN THE HAND' || use === 'WORN' || use === 'PLACED ON THE RIM') return true;
@@ -113,11 +108,10 @@ export function buildBeacon(g) {
   return 'OK';
 }
 
-// ------------------------------------------------------------- player acts
 export function gather(g) {
   if (g.gatherCd > 0) return;
-  let best = null, bd = 5;
-  for (const n of g.nodes) if (n.left > 0 && Math.abs(dist(n.pos, g.player.pos)) < bd) { bd = Math.abs(dist(n.pos, g.player.pos)); best = n; }
+  let best = null, bd = 7;
+  for (const n of g.nodes) { const d = Math.abs(dist(n.pos, g.player.pos)); if (n.left > 0 && d < bd) { bd = d; best = n; } }
   if (!best) return;
   const tool = g.inHand && RECIPE[g.inHand];
   const mult = tool && tool.fx[best.tag] ? tool.fx[best.tag] : 1;
@@ -137,21 +131,26 @@ export function hotbar(g) {
   return items.slice(0, 8);
 }
 export function useSelected(g) {
-  const hb = hotbar(g), id = hb[g.sel % Math.max(1, hb.length)]; if (!id) return;
-  const r = RECIPE[id], p = g.player;
+  const hb = hotbar(g), id = hb[g.sel % Math.max(1, hb.length)], p = g.player;
+  if (!id) {
+    if (p.swingT > 0) return;
+    p.swingT = 0.45;
+    for (const c of g.creatures) { const d = dist(c.pos, p.pos); if (Math.sign(d) === p.face && Math.abs(d) < 3.6 && c.hp > 0) hurtCreature(g, c, 4, true); }
+    return;
+  }
+  const r = RECIPE[id];
   if (r.kind === 'food') { if ((g.inv[id] || 0) > 0) { g.inv[id]--; p.hunger = Math.min(100, p.hunger + r.fx.eat * (hasBoon(g, 'WK') ? 1.25 : 1)); if (r.fx.warm) p.warmth = Math.min(100, p.warmth + r.fx.warm * (hasBoon(g, 'HT') ? 2 : 1)); popup(g, p.pos, 'ATE: ' + r.name, '#9fe08a'); } return; }
   if (r.kind === 'care') { if ((g.inv[id] || 0) > 0) { g.inv[id]--; p.hp = Math.min(p.maxhp || 100, p.hp + r.fx.heal); if (r.fx.warm) p.warmth = Math.min(100, p.warmth + r.fx.warm); popup(g, p.pos, '+' + r.fx.heal + ' HEALTH', '#9fe08a'); } return; }
   if (id === 'torch') { if (g.torchT <= 0) { g.torchT = r.fx.burn * (hasBoon(g, 'SL') ? 2 : 1); popup(g, p.pos, 'TORCH LIT', '#ffb84d'); } return; }
-  // a tool: swing it
   if (p.swingT > 0) return;
   p.swingT = hasBoon(g, 'SW') ? 0.32 : 0.45; g.inHand = id;
   const reach = 3.2 * (r.fx.reach || 1);
   for (const c of g.creatures) {
     const d = dist(c.pos, p.pos);
-    if (Math.sign(d) === p.face && Math.abs(d) < reach && c.hp > 0) hurtCreature(g, c, r.fx.dmg || 5);
+    if (Math.sign(d) === p.face && Math.abs(d) < reach && c.hp > 0) hurtCreature(g, c, r.fx.dmg || 5, true);
   }
 }
-export function hurtCreature(g, c, dmg) {
+export function hurtCreature(g, c, dmg, kb) {
   if (c.lid) { // a lord takes the hit and keeps walking; it leaves at dawn, not before
     c.hp -= dmg; popup(g, c.pos, '-' + dmg, '#ff9a5e');
     if (c.hp <= 0) { c.dead = true; popup(g, c.pos, 'KEEPSAKE: ' + LORDS[c.lid].keepsake, '#ffd75e'); if (g.lord && g.lord.lid === c.lid) g.lord = null; }
@@ -160,6 +159,7 @@ export function hurtCreature(g, c, dmg) {
   const def = CREATURE[c.cid];
   if (def.id === 'thornback' && Math.random() < 0.3) { damagePlayer(g, 3); popup(g, c.pos, 'THORNS ANSWER', '#e88a8a'); }
   c.hp -= dmg; c.aggro = true; popup(g, c.pos, '-' + dmg, '#ff9a5e');
+  if (kb && c.hp > 0) { c.pos = mod(c.pos + (dist(c.pos, g.player.pos) < 0 ? -5 : 5), RING); c.stunT = 0.55; }
   if (c.hp <= 0) {
     for (const [m, n] of Object.entries(def.drops)) { addItem(g, m, n); popup(g, c.pos, '+' + n + ' ' + MATERIALS[m][0], '#cfe8a8'); }
     g.stats.turned++; if (g.stats.turned >= 5) unlock(g, 'hunter'); if (g.stats.turned >= 20) unlock(g, 'slayer');
@@ -167,13 +167,12 @@ export function hurtCreature(g, c, dmg) {
   }
 }
 export function damagePlayer(g, n) {
-  const p = g.player; if (p.hurtT > 0) return; p.hurtT = 0.5; p.hp -= n; g.stats.hurt += n; g.nightDmg = true;
-  popup(g, p.pos, '-' + n + ' HEALTH', '#ff7a6b');
+  const p = g.player; if (p.hurtT > 0) return false; p.hurtT = 1.1; p.hp -= n; g.stats.hurt += n; g.nightDmg = true;
+  popup(g, p.pos, '-' + n + ' HEALTH', '#ff7a6b'); return true;
 }
 
-// ------------------------------------------------------------- nights
-export function nightGap(g) { return mod(g.player.pos - g.edge, RING); } // paces the dark must walk to reach you
-export const inDark = (g, pos) => mod(pos - g.edge, RING) >= RING - NIGHT_WIDTH; // the sector trails its leading edge
+export function nightGap(g) { return mod(g.player.pos - g.edge, RING); }
+export const inDark = (g, pos) => mod(pos - g.edge, RING) >= RING - NIGHT_WIDTH;
 export function gradeFor(nights, feats, beaconLit) {
   const score = nights + (beaconLit ? 1 : 0);
   return score >= 12 ? 'S' : score >= 10 ? 'A' : score >= 8 ? 'B' : score >= 6 ? 'C' : score >= 4 ? 'D' : score >= 2 ? 'E' : 'F';
@@ -200,7 +199,6 @@ function endNight(g) {
   if (g.lord) { if (g.structures.some(s => s.id === 'falsedawn' || s.id === 'thornrow' || s.id === 'bellpost' || s.id === 'sunlens' || s.id === 'hearth')) unlock(g, 'lordanswered'); g.lord = null; }
   g.creatures = g.creatures.filter(c => !c.lid && CREATURE[c.cid] && (CREATURE[c.cid].when === 'day' || CREATURE[c.cid].when === 'dusk'));
   if (g.nightNum >= 12) { unlock(g, 'twelveheld'); g.over = 'won'; g.screen = 'victory'; return; }
-  // dawn: boons offered, nodes regrow, gardens yield, weather turns
   const pool = BOONS.map(b => b[0]).filter(c => !g.boons.includes(c));
   g.boonOffer = []; while (g.boonOffer.length < 3 && pool.length) g.boonOffer.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   for (const n of g.nodes) n.left = 3;
@@ -228,7 +226,6 @@ function spawnLord(g, lid) {
   g.msg = def.name + ' WALKS TONIGHT — ANSWER: ' + def.answer; g.msgT = 6;
 }
 
-// ------------------------------------------------------------- the tick
 export function update(g, dt) {
   if (g.screen !== 'play' || g.over) return;
   g.t += dt; const p = g.player;
@@ -240,7 +237,6 @@ export function update(g, dt) {
   for (const pp of g.popups) pp.t += dt;
   g.popups = g.popups.filter(pp => pp.t < 1.4);
 
-  // movement (input writes p.move / p.run before update)
   const spd = p.move === 0 ? 0 : (p.run ? runSpeed(g) : WALK_SPEED);
   if (p.move !== 0) {
     p.face = p.move; const from = p.pos;
@@ -249,7 +245,6 @@ export function update(g, dt) {
     else if (Math.abs(dist(p.pos, p.lapFrom)) < 4 && g.t > 5) { /* lapped marker handled by distance below */ }
     if (Math.abs(dist(p.pos, 20)) < 3 && Math.abs(dist(from, 20)) >= 3 && g.stats.gathered > 0) { g.stats.laps++; unlock(g, 'longlap'); }
   }
-  // hunger, warmth, health
   const drain = p.move === 0 ? 0.15 : p.run ? 1.86 : 0.35;
   p.hunger = Math.max(0, p.hunger - drain * dt * (hasBoon(g, 'IR') ? 0.75 : 1));
   const nearFire = lights(g).some(L => L.id !== 'torch' && Math.abs(dist(L.pos, p.pos)) < L.r);
@@ -270,7 +265,6 @@ export function update(g, dt) {
   if (lean && p.move === 0) { p.hp = Math.min(p.maxhp || 100, p.hp + 3 * dt); p.warmth = Math.min(100, p.warmth + 3 * dt); }
   if (p.hp <= 0 && !p.dead) { p.dead = true; g.over = 'dead'; g.screen = 'death'; return; }
 
-  // the night walks
   const wasNight = g.inNight, prevX = mod(p.pos - g.edge, RING);
   g.edge = mod(g.edge + nightSpeed(g) * dt, RING);
   const isNight = inDark(g, p.pos);
@@ -279,10 +273,8 @@ export function update(g, dt) {
     if (prevX > 1000 && mod(p.pos - g.edge, RING) < 200) unlock(g, 'outrunner');
     endNight(g); if (g.over) return;
   }
-  // camp tracking for NIGHTWALKER
   if (g.inNight && Math.abs(dist(p.pos, 0)) > 150 && g.structures.every(s => Math.abs(dist(s.pos, p.pos)) > 30)) g.endedNightFromCamp = false;
 
-  // fires burn down
   for (const s of g.structures) {
     const r = RECIPE[s.id];
     if (r.fx.fuel && s.fuel > 0) {
@@ -292,7 +284,6 @@ export function update(g, dt) {
     }
     if (r.fx.snare && Math.random() < dt * 0.02) { addItem(g, Math.random() < 0.5 ? 'meat' : 'shell', 1); popup(g, s.pos, 'THE SNARE PROVIDES', '#cfe8a8'); }
   }
-  // fire warning for the HUD: the camp fire a hunter crowd is watching
   g.fireWarn = '';
   for (const s of g.structures) {
     const r = RECIPE[s.id];
@@ -304,13 +295,13 @@ export function update(g, dt) {
 
   updateCreatures(g, dt);
   updateLord(g, dt);
-  // ambient life
   g.spawnT -= dt;
   if (g.spawnT <= 0) {
     g.spawnT = 2.5;
     const amb = g.creatures.filter(c => !c.dead && !c.lid).length;
     if (amb < 7) {
-      const pool = CREATURES.filter(c => g.inNight ? c.when === 'night' : (c.when === 'day' || (c.when === 'dusk' && nightGap(g) < 200)));
+      const maxSpd = g.nightNum <= 1 ? 47 : g.nightNum <= 3 ? 54 : 99;
+      const pool = CREATURES.filter(c => g.inNight ? c.when === 'night' && c.speed <= maxSpd : (c.when === 'day' || (c.when === 'dusk' && nightGap(g) < 200)));
       const def = pool[Math.floor(Math.random() * pool.length)];
       if (def && !(g.inNight && def.when === 'day')) spawnCreature(g, def.id, mod(p.pos + rnd(90, 170) * (Math.random() < 0.5 ? -1 : 1), RING));
     }
@@ -326,17 +317,17 @@ function updateCreatures(g, dt) {
     const def = CREATURE[c.cid];
     const d = dist(p.pos, c.pos), ad = Math.abs(d);
     c.waitAt = null;
+    if (c.stunT > 0) { c.stunT -= dt; continue; }
     let target = null, spd = def.speed * (g.weather === 'ASHFALL' && def.when === 'night' ? 1.1 : 1);
     if (def.id === 'ashmoth') { const L = brightestLight(g, c.pos); target = L ? L.pos : p.pos; if (g.structures.some(s => s.id === 'mothlamp' && Math.abs(dist(s.pos, c.pos)) < 8)) target = null; }
     else if (def.when === 'night' || c.aggro) target = p.pos;
-    else if (def.dmg > 0 && ad < 26) target = p.pos; // boars and thornbacks charge what they see
-    else if (ad < 12 && def.dmg === 0) target = mod(c.pos - Math.sign(d) * 20, RING); // prey flees
+    else if (def.dmg > 0 && ad < 26) target = p.pos;
+    else if (ad < 12 && def.dmg === 0) target = mod(c.pos - Math.sign(d) * 20, RING);
     if (target === null) { // wander
       c.pos = mod(c.pos + Math.sin(g.t * 0.4 + c.wob) * 3 * dt, RING); continue;
     }
     const step = Math.sign(dist(target, c.pos));
     let nx = mod(c.pos + step * spd * dt, RING);
-    // light stops what fears it
     if (def.fears) {
       const L = Ls.find(L => Math.abs(dist(nx, L.pos)) < L.r - 1);
       if (L && Math.abs(dist(c.pos, L.pos)) >= L.r - 1.5) {
@@ -344,7 +335,6 @@ function updateCreatures(g, dt) {
         if (def.id === 'wisp') p.warmth = Math.max(0, p.warmth - 1.2 * dt);
       }
     }
-    // walls stop everything but lords
     const wall = g.structures.find(s => RECIPE[s.id].fx.wall && Math.abs(dist(nx, s.pos)) < 2.2);
     if (wall && Math.abs(dist(c.pos, wall.pos)) >= 2.2) {
       nx = c.pos; wall.hp -= def.dmg * dt * 0.6;
@@ -354,7 +344,7 @@ function updateCreatures(g, dt) {
     c.pos = nx;
     if (Math.abs(dist(p.pos, c.pos)) < 3 && def.dmg > 0) {
       c.atkT -= dt;
-      if (c.atkT <= 0) { c.atkT = 0.9; damagePlayer(g, def.dmg); }
+      if (c.atkT <= 0 && damagePlayer(g, def.dmg)) { c.atkT = 0.9; c.stunT = 0.8; c.pos = mod(c.pos + (dist(c.pos, p.pos) < 0 ? -3.5 : 3.5), RING); }
     }
   }
   g.structures = g.structures.filter(s => s.hp > 0);
