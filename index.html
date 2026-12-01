@@ -1,228 +1,285 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EMBERWAKE — Seven Nights to the Light</title>
+<title>EMBERWAKE — Twelve Nights to the Light</title>
 <style>
-  @font-face { font-family: 'Anton'; src: url('./fonts/anton.woff2') format('woff2'); font-display: swap; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f16; }
-  #scene { position: fixed; inset: 0; }
-  #scene canvas { display: block; }
-  .anton { font-family: 'Anton', 'Arial Narrow', sans-serif; letter-spacing: .04em; }
-  .serif { font-family: Georgia, 'Times New Roman', serif; }
-  .hidden { display: none !important; }
-
-  /* ---------- shared parchment & brass ---------- */
-  .parchment {
-    background: linear-gradient(160deg, #e8d5a8 0%, #dcc48f 55%, #cdb37c 100%);
-    border: 3px solid #6d5322; outline: 2px solid #2e2410; outline-offset: -7px;
-    box-shadow: 0 10px 34px rgba(0,0,0,.55), inset 0 0 42px rgba(122,90,32,.35);
-    color: #2c2110;
-  }
-  .brass-btn {
-    font-family: 'Anton', sans-serif; letter-spacing: .06em; cursor: pointer;
-    background: linear-gradient(180deg, #8a6a2c, #6d5322); color: #f4e6bd;
-    border: 2px solid #2e2410; padding: 9px 20px; font-size: 17px;
-    box-shadow: 0 3px 0 #2e2410, inset 0 1px 0 rgba(255,240,200,.5);
-  }
-  .brass-btn:hover { background: linear-gradient(180deg, #a07c34, #7d5f27); }
-  .brass-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #2e2410; }
-
-  /* ---------- HUD ---------- */
-  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
-  #stats { position: absolute; top: 14px; left: 14px; width: 252px; padding: 10px 12px 8px; pointer-events: none; }
-  #stats .row { display: flex; align-items: center; gap: 7px; margin: 4px 0; }
-  #stats .lab { font-family: 'Anton', sans-serif; font-size: 12.5px; width: 74px; color: #3a2a10; letter-spacing: .05em; }
-  #stats .bar { flex: 1; height: 13px; background: #241a0c; border: 1.5px solid #2e2410; position: relative; }
-  #stats .fill { position: absolute; inset: 1px auto 1px 1px; transition: width .25s; }
-  #stats .num { font-family: 'Anton', sans-serif; font-size: 12.5px; width: 26px; text-align: right; color: #3a2a10; }
-  #f-health { background: linear-gradient(90deg, #a3271e, #d84a35); }
-  #f-hunger { background: linear-gradient(90deg, #b06f1d, #e2a63d); }
-  #f-warmth { background: linear-gradient(90deg, #c2501f, #ef8b3a); }
-  #f-stamina { background: linear-gradient(90deg, #4d7a2e, #7fb84a); }
-  #clockbox { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; }
-  #dayline { font-family: 'Anton', sans-serif; font-size: 24px; color: #f4e6bd; text-shadow: 0 2px 0 #000, 0 0 14px rgba(0,0,0,.7); letter-spacing: .08em; }
-  #dial { width: 64px; height: 64px; margin: 2px auto 0; border-radius: 50%; border: 3px solid #6d5322;
-    background: radial-gradient(circle at 50% 42%, #31435f 0 55%, #1c2739 56% 100%); position: relative; box-shadow: 0 4px 14px rgba(0,0,0,.6); }
-  #dial .orb { position: absolute; width: 17px; height: 17px; border-radius: 50%; left: 50%; top: 50%; }
-  #orb-sun { background: radial-gradient(circle at 40% 35%, #ffe9a3, #f5b93d); box-shadow: 0 0 12px #f5b93d; }
-  #orb-moon { background: radial-gradient(circle at 38% 34%, #f2f4e8, #b9c2b2); box-shadow: 0 0 10px #cfd8c8; }
-  #weatherline { font-family: 'Anton', sans-serif; font-size: 14.5px; color: #e9d9ae; text-shadow: 0 1px 0 #000, 0 0 10px rgba(0,0,0,.8); margin-top: 3px; letter-spacing: .06em; }
-  #objective { position: absolute; right: 14px; top: 14px; width: 264px; padding: 9px 12px; pointer-events: none; }
-  #objective .ttl { font-family: 'Anton', sans-serif; font-size: 13px; color: #7a2d16; letter-spacing: .07em; }
-  #objective .txt { font-family: Georgia, serif; font-size: 14.5px; line-height: 1.3; margin-top: 2px; }
-  #hotbar { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; }
-  .slot { width: 58px; height: 58px; background: rgba(20,16,8,.82); border: 2px solid #6d5322; position: relative; color: #e9d9ae; }
-  .slot.sel { border-color: #f0c95c; box-shadow: 0 0 12px rgba(240,201,92,.65); }
-  .slot .ic { position: absolute; inset: 4px 4px 15px; display: flex; align-items: center; justify-content: center; font-size: 24px; }
-  .slot .nm { position: absolute; left: 0; right: 0; bottom: 1px; text-align: center; font-family: 'Anton', sans-serif; font-size: 8.5px; letter-spacing: .03em; }
-  .slot .ct { position: absolute; top: 1px; right: 4px; font-family: 'Anton', sans-serif; font-size: 12px; color: #ffd968; text-shadow: 0 1px 0 #000; }
-  .slot .key { position: absolute; top: 1px; left: 4px; font-size: 9.5px; color: #b7a678; font-family: 'Anton', sans-serif; }
-  #invstrip { position: absolute; bottom: 12px; left: 14px; width: 252px; padding: 8px 11px; pointer-events: none; }
-  #invstrip .ttl { font-family: 'Anton', sans-serif; font-size: 12px; letter-spacing: .07em; color: #7a2d16; }
-  #invcounts { font-family: Georgia, serif; font-size: 13px; line-height: 1.45; margin-top: 2px; }
-  #hint { position: absolute; bottom: 82px; left: 50%; transform: translateX(-50%); font-family: 'Anton', sans-serif;
-    font-size: 16px; color: #ffe9a3; text-shadow: 0 1px 0 #000, 0 0 12px rgba(0,0,0,.85); letter-spacing: .05em; }
-  #banner { position: absolute; top: 21%; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; }
-  #banner .big { font-family: 'Anton', sans-serif; font-size: 44px; color: #f4e6bd; text-shadow: 0 3px 0 #201605, 0 0 26px rgba(0,0,0,.8); letter-spacing: .06em; }
-  #banner .sub { font-family: Georgia, serif; font-style: italic; font-size: 18px; color: #e8d5a8; text-shadow: 0 1px 0 #000, 0 0 12px rgba(0,0,0,.9); }
-  #zonebanner { position: absolute; bottom: 19%; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; }
-  #zonebanner .zn { font-family: 'Anton', sans-serif; font-size: 27px; color: #efe0b4; text-shadow: 0 2px 0 #000, 0 0 16px rgba(0,0,0,.75); letter-spacing: .14em; }
-  #vignette { position: fixed; inset: 0; pointer-events: none; z-index: 6; box-shadow: inset 0 0 0 rgba(160,20,10,0); transition: box-shadow .3s; }
-  #popups { position: fixed; inset: 0; pointer-events: none; z-index: 7; overflow: hidden; }
-  .popup { position: absolute; font-family: 'Anton', sans-serif; font-size: 17px; color: #ffe9a3; text-shadow: 0 1px 0 #000, 0 0 8px rgba(0,0,0,.8); transform: translate(-50%,-50%); white-space: nowrap; }
-  .popup.dmg { color: #ff9a7a; } .popup.hurt { color: #ff5f4a; font-size: 19px; } .popup.heal { color: #a5e08a; }
-  #mutebtn { position: absolute; bottom: 12px; right: 14px; pointer-events: auto; }
-
-  /* ---------- full screens ---------- */
-  .screen { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; }
-  #title-screen { background: linear-gradient(180deg, rgba(8,10,18,.24), rgba(8,10,18,.55)); }
-  #title-card { text-align: center; padding: 30px 54px 26px; max-width: 860px; }
-  #title-card h1 { font-family: 'Anton', sans-serif; font-size: 74px; margin: 0; color: #33240c; letter-spacing: .05em; line-height: .95; }
-  #title-card h2 { font-family: Georgia, serif; font-style: italic; font-weight: normal; font-size: 21px; margin: 6px 0 0; color: #6d3b16; }
-  #manifest { font-family: 'Anton', sans-serif; font-size: 15.5px; letter-spacing: .05em; color: #7a2d16; margin: 15px 0 4px; line-height: 1.5; }
-  #title-card .story { font-family: Georgia, serif; font-size: 15.5px; line-height: 1.45; margin: 8px auto 14px; max-width: 620px; }
-  #controls-card { display: inline-block; text-align: left; font-family: Georgia, serif; font-size: 13.5px; line-height: 1.55;
-    border-top: 2px solid #6d5322; border-bottom: 2px solid #6d5322; padding: 8px 18px; margin-bottom: 16px; }
-  #controls-card b { font-family: 'Anton', sans-serif; font-weight: normal; font-size: 12px; color: #7a2d16; }
-  #bestline { font-family: 'Anton', sans-serif; font-size: 13px; color: #6d5322; margin-top: 10px; letter-spacing: .06em; }
-
-  /* ---------- panels ---------- */
-  #craft-panel { position: fixed; z-index: 15; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 700px; max-height: 82vh; padding: 18px 22px; pointer-events: auto; }
-  #craft-panel h3 { font-family: 'Anton', sans-serif; margin: 0 0 4px; font-size: 26px; letter-spacing: .05em; }
-  #craft-tabs { display: flex; gap: 6px; margin: 8px 0 10px; }
-  .ctab { font-family: 'Anton', sans-serif; font-size: 13.5px; padding: 5px 14px; cursor: pointer; background: #b99b58; border: 2px solid #2e2410; color: #2c2110; }
-  .ctab.sel { background: #6d5322; color: #f4e6bd; }
-  #craft-list { overflow-y: auto; max-height: 52vh; }
-  .recipe { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-bottom: 1px solid rgba(109,83,34,.45); }
-  .recipe .ic { font-size: 22px; width: 30px; text-align: center; }
-  .recipe .nm { font-family: 'Anton', sans-serif; font-size: 15.5px; width: 148px; }
-  .recipe .cost { flex: 1; font-family: Georgia, serif; font-size: 13.5px; }
-  .recipe .cost .lack { color: #a3271e; font-weight: bold; }
-  .recipe .cost .have { color: #476b23; }
-  .recipe button { font-family: 'Anton', sans-serif; font-size: 13px; padding: 5px 13px; cursor: pointer; background: #6d5322; color: #f4e6bd; border: 2px solid #2e2410; }
-  .recipe button:disabled { opacity: .38; cursor: default; }
-  .recipe .tag { font-family: 'Anton', sans-serif; font-size: 10.5px; color: #7a2d16; }
-  #build-strip { position: fixed; z-index: 15; bottom: 86px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; padding: 9px; pointer-events: auto; }
-  .bitem { width: 74px; text-align: center; cursor: pointer; padding: 5px 2px 4px; border: 2px solid transparent; }
-  .bitem.sel { border-color: #7a2d16; background: rgba(122,45,22,.14); }
-  .bitem .ic { font-size: 25px; } .bitem .nm { font-family: 'Anton', sans-serif; font-size: 9.5px; line-height: 1.15; }
-  .bitem .ct { font-family: 'Anton', sans-serif; font-size: 11px; color: #7a2d16; }
-  #map-overlay { background: rgba(6,8,14,.72); }
-  #map-card { padding: 18px 22px 14px; text-align: center; }
-  #map-card h3 { font-family: 'Anton', sans-serif; margin: 0 0 8px; font-size: 24px; letter-spacing: .06em; }
-  #ledger { background: rgba(6,8,14,.45); }
-  #ledger-card { width: 720px; padding: 24px 30px 20px; text-align: center; }
-  #ledger-card h3 { font-family: 'Anton', sans-serif; font-size: 40px; margin: 0; letter-spacing: .05em; }
-  #ledger-card .sub { font-family: Georgia, serif; font-style: italic; font-size: 16.5px; margin-top: 4px; }
-  #ledger-stats { display: flex; justify-content: center; gap: 26px; margin: 16px 0 6px; font-family: Georgia, serif; font-size: 15px; }
-  #ledger-stats b { font-family: 'Anton', sans-serif; font-size: 24px; display: block; color: #7a2d16; }
-  #lesson-row { display: flex; gap: 12px; justify-content: center; margin: 14px 0 8px; }
-  .lesson { width: 200px; padding: 12px 12px 10px; cursor: pointer; border: 3px solid #6d5322; background: rgba(255,248,225,.5); text-align: center; }
-  .lesson:hover { background: rgba(255,248,225,.92); }
-  .lesson .track { font-family: 'Anton', sans-serif; font-size: 11px; color: #7a2d16; letter-spacing: .1em; }
-  .lesson .nm { font-family: 'Anton', sans-serif; font-size: 19px; margin: 3px 0; }
-  .lesson .ds { font-family: Georgia, serif; font-size: 13px; line-height: 1.35; }
-  #pause-screen { background: rgba(6,8,14,.6); }
-  #pause-card { padding: 26px 44px; text-align: center; }
-  #pause-card h3 { font-family: 'Anton', sans-serif'; font-size: 34px; margin: 0 0 12px; }
+@font-face { font-family: 'Anton'; src: url('fonts/anton.woff2') format('woff2'); }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #0a1120; }
+body { font-family: 'Segoe UI', system-ui, sans-serif; color: #f3e9d2; }
+#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.panel { position: absolute; background: rgba(9, 16, 32, .93); border: 2px solid #d9a441; border-radius: 10px; padding: 8px 12px; box-shadow: 0 4px 18px rgba(0,0,0,.5); }
+h1, h2, h3, .anton { font-family: 'Anton', sans-serif; letter-spacing: .04em; font-weight: 400; }
+.gold { color: #f5b93f; } .red { color: #ff7a5e; } .dim { color: #9fb2c8; }
+/* stat bars */
+#stats { top: 12px; left: 12px; width: 300px; }
+#stats .row { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+#stats .lab { font-family: 'Anton'; font-size: 17px; width: 86px; color: #fff; }
+#stats .note { font-size: 10px; width: 86px; text-align: right; color: #ffb84d; font-weight: 700; }
+#stats .bar { flex: 1; height: 13px; background: #232c3e; border-radius: 4px; overflow: hidden; }
+#stats .bar i { display: block; height: 100%; border-radius: 4px; }
+#stHealthF { background: linear-gradient(90deg, #e2574c, #ff8a5e); }
+#stHungerF { background: linear-gradient(90deg, #d9a441, #ffd75e); }
+#stWarmthF { background: linear-gradient(90deg, #e8a34c, #ffe29a); }
+#stats .num { font-family: 'Anton'; font-size: 19px; width: 34px; text-align: right; color: #fff; }
+/* banner */
+#banner { top: 12px; left: 50%; transform: translateX(-50%); width: 520px; text-align: center; padding: 8px 10px 10px; }
+#bnTitle { font-family: 'Anton'; font-size: 27px; color: #f5b93f; line-height: 1.05; }
+#bnSub { font-size: 12.5px; font-weight: 700; color: #e8e2d2; margin-top: 2px; }
+#bnWarn { display: none; margin: 6px auto 0; background: #c33d21; color: #fff; font-weight: 800; font-size: 13px; border-radius: 6px; padding: 3px 10px; width: fit-content; }
+#bnFeed { display: none; margin: 5px auto 0; background: #131e33; border: 1.5px solid #d9a441; color: #ffd75e; font-weight: 700; font-size: 12px; border-radius: 6px; padding: 2px 10px; width: fit-content; }
+/* dial */
+#dialwrap { top: 12px; right: 12px; width: 196px; text-align: center; }
+#dialDay { font-family: 'Anton'; font-size: 21px; color: #fff; margin-top: 2px; }
+#dialSub { font-size: 12px; font-weight: 800; color: #ff7a5e; }
+/* beacon */
+#beaconP { left: 12px; bottom: 12px; width: 218px; }
+#beaconP .t { font-family: 'Anton'; font-size: 16px; color: #f5b93f; }
+#bcNext { font-size: 12px; font-weight: 800; color: #fff; margin: 2px 0 4px; }
+.costline { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; margin: 2px 0; }
+.chip { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 20px; padding: 0 4px; border-radius: 4px; font-size: 10.5px; font-weight: 900; color: #10131a; }
+.have { margin-left: auto; font-size: 11px; }
+/* night bar + pack */
+#centerbottom { position: absolute; left: 50%; transform: translateX(-50%); bottom: 12px; width: 600px; }
+#nightbar { position: static; width: 100%; text-align: center; padding: 5px 10px; margin-bottom: 6px; }
+#nbLine { display: flex; align-items: center; justify-content: center; gap: 8px; font-family: 'Anton'; font-size: 15px; color: #fff; }
+#nbPips { display: inline-flex; gap: 3px; }
+#nbPips .pip { width: 15px; height: 19px; border: 1.5px solid #d9a441; border-radius: 3px 3px 5px 5px; background: #232c3e; position: relative; }
+#nbPips .pip.held { background: #f5b93f; }
+#nbPips .pip.lord { border-color: #ff7a5e; }
+#nbPips .pip.now { background: #c33d21; }
+#nbNext { color: #ffd75e; font-size: 13px; }
+#nbManifest { font-size: 11px; font-weight: 800; color: #e8e2d2; margin-top: 2px; letter-spacing: .03em; }
+#pack { position: static; width: 100%; display: flex; align-items: stretch; gap: 5px; padding: 7px 9px; }
+#pack .plabel { font-family: 'Anton'; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 15px; color: #f5b93f; text-align: center; }
+.slot { flex: 1; min-height: 52px; background: #131e33; border: 1.5px solid #3c4c68; border-radius: 7px; position: relative; padding: 3px 4px; }
+.slot.sel { border-color: #ffd75e; background: #2a2118; }
+.slot .k { position: absolute; top: 1px; left: 4px; font-size: 9.5px; color: #9fb2c8; font-weight: 800; }
+.slot .ic { display: flex; justify-content: center; margin-top: 9px; }
+.slot .ct { position: absolute; bottom: 1px; right: 5px; font-family: 'Anton'; font-size: 14px; color: #fff; }
+.slot .nm { font-size: 7.8px; text-align: center; color: #c8d2e0; font-weight: 700; line-height: 1.1; margin-top: 1px; }
+/* in hand */
+#inhand { right: 12px; bottom: 12px; width: 196px; }
+#inhand .t { font-size: 10.5px; font-weight: 800; color: #9fb2c8; }
+#ihName { font-family: 'Anton'; font-size: 19px; color: #ffd75e; margin: 1px 0 5px; }
+.keyrow { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; margin: 2px 0; color: #e8e2d2; }
+.key { background: #ffd75e; color: #131313; font-weight: 900; font-size: 10.5px; border-radius: 4px; padding: 1px 6px; min-width: 24px; text-align: center; }
+/* lord telegraph */
+#lordP { top: 238px; right: 12px; width: 300px; display: none; }
+#lpTitle { font-family: 'Anton'; font-size: 15.5px; color: #f5b93f; border-bottom: 1.5px solid #3c4c68; padding-bottom: 4px; }
+#lpMoves { margin-top: 5px; }
+#lpMoves .mv { font-size: 12px; font-weight: 700; color: #9fb2c8; padding: 2.5px 6px; border-radius: 5px; display: flex; gap: 6px; }
+#lpMoves .mv .dot { color: #5fb8c9; }
+#lpMoves .mv.now { background: #c33d21; color: #fff; }
+#lpMoves .mv .when { margin-left: auto; color: #ffd75e; font-weight: 800; }
+#lpMoves .mv.now .when { color: #fff; }
+#lpFoot { font-size: 10.5px; color: #c8d2e0; margin-top: 5px; font-weight: 700; }
+/* toast */
+#msg { position: absolute; top: 128px; left: 50%; transform: translateX(-50%); font-family: 'Anton'; font-size: 21px; color: #ffd75e; text-shadow: 0 2px 8px #000; display: none; text-align: center; width: 900px; }
+/* screens */
+.screen { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; background: rgba(5, 9, 18, .55); z-index: 5; }
+.screen.on { display: flex; }
+.footbar { position: absolute; bottom: 0; left: 0; right: 0; background: rgba(9,16,32,.96); border-top: 2.5px solid #d9a441; font-family: 'Anton'; font-size: 20px; color: #f5b93f; text-align: center; padding: 7px 10px; letter-spacing: .03em; }
+button { font-family: 'Anton'; background: #f5b93f; color: #131313; border: none; border-radius: 8px; padding: 10px 26px; font-size: 18px; cursor: pointer; letter-spacing: .05em; }
+button:hover { background: #ffd75e; }
+button.ghost { background: #131e33; color: #ffd75e; border: 2px solid #d9a441; }
+/* title */
+#titleScr { justify-content: center; background: radial-gradient(ellipse at 50% 65%, rgba(5,9,18,.05), rgba(5,9,18,.72)); }
+#titleScr h1 { font-size: 84px; color: #f5b93f; text-shadow: 0 4px 0 #7a4d12, 0 8px 26px #000; line-height: .95; }
+#titleScr .sub { font-family: 'Anton'; font-size: 22px; color: #fff; margin: 6px 0 2px; }
+#titleScr .story { font-size: 14.5px; color: #e8e2d2; max-width: 640px; text-align: center; line-height: 1.45; }
+#titleScr .mani { margin: 16px 0; font-family: 'Anton'; font-size: 17.5px; color: #ffd75e; background: rgba(9,16,32,.93); border: 2px solid #d9a441; border-radius: 10px; padding: 10px 22px; text-align: center; line-height: 1.5; }
+#titleScr .keys { display: flex; gap: 16px; margin-top: 14px; font-size: 12px; font-weight: 700; color: #c8d2e0; }
+/* craft */
+#craftScr { background: rgba(5,9,18,.94); padding: 10px 14px 50px; align-items: stretch; }
+#craftHead { display: flex; align-items: baseline; gap: 26px; }
+#craftHead h2 { font-size: 32px; color: #f5b93f; }
+#craftHead .tag { font-family: 'Anton'; font-size: 16px; color: #e8e2d2; margin-left: auto; }
+#craftBody { display: flex; gap: 12px; flex: 1; min-height: 0; margin-top: 8px; }
+#craftCols { display: grid; grid-template-columns: repeat(6, 1fr); gap: 9px; flex: 1; min-height: 0; zoom: .88; }
+.ccol { overflow: hidden; }
+.ccol h3 { font-size: 13.5px; color: #f5b93f; text-align: center; margin-bottom: 3px; }
+.card { background: #131e33; border: 1.5px solid #3c4c68; border-radius: 7px; padding: 3px 6px; margin-bottom: 3.5px; cursor: pointer; }
+.card:hover { border-color: #ffd75e; }
+.card.sel { border-color: #ffd75e; background: #2a2118; }
+.card.dim { opacity: .48; }
+.card .nm { font-family: 'Anton'; font-size: 12.5px; color: #fff; line-height: 1.05; }
+.card .use { font-size: 9px; font-weight: 800; color: #9fb2c8; }
+.card .cost { font-size: 10px; font-weight: 800; color: #ff9a5e; line-height: 1.15; }
+.card .role { font-size: 9px; font-weight: 800; color: #ffd75e; line-height: 1.1; }
+#craftRail { width: 252px; display: flex; flex-direction: column; gap: 9px; }
+#campNow { position: static; }
+#campNow .t { font-family: 'Anton'; font-size: 15px; color: #f5b93f; }
+#campNow .line { font-size: 12px; font-weight: 700; margin-top: 3px; }
+#craftPackP { position: static; flex: 1; }
+#craftPackP .t { font-family: 'Anton'; font-size: 15px; color: #f5b93f; margin-bottom: 5px; }
+#craftPack { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+#craftPack .slot { min-height: 44px; }
+#craftDetail { position: static; }
+#cdName { font-family: 'Anton'; font-size: 19px; color: #ffd75e; }
+#cdBody { font-size: 12px; font-weight: 700; line-height: 1.5; margin: 4px 0 8px; }
+#cdBtns { display: flex; gap: 8px; }
+/* run panel */
+#runScr { background: rgba(5,9,18,.92); padding: 12px 16px 54px; }
+#runScr h2 { font-size: 37px; color: #f5b93f; }
+#runScr .rsub { font-family: 'Anton'; font-size: 15.5px; color: #fff; margin-bottom: 8px; }
+#runBody { display: flex; gap: 14px; width: 100%; flex: 1; min-height: 0; }
+.rpanel { position: static; flex: 1; overflow: hidden; }
+.rpanel .t { font-family: 'Anton'; font-size: 17px; color: #f5b93f; margin-bottom: 6px; }
+#runNights .nr { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 800; padding: 2.6px 4px; border-radius: 5px; color: #c8d2e0; }
+#runNights .nr.held { color: #fff; }
+#runNights .nr.lord { color: #ff9a5e; }
+#runNights .nr.now { background: #c33d21; color: #fff; }
+#runNights .nr .bar2 { flex: 1; height: 9px; background: #232c3e; border-radius: 3px; overflow: hidden; }
+#runNights .nr .bar2 i { display: block; height: 100%; background: #f5b93f; }
+#runNights .nr .cnt { font-family: 'Anton'; width: 20px; text-align: right; }
+#runNights .nr .sub2 { font-size: 9.3px; color: #9fb2c8; display: block; font-weight: 700; }
+#runMid { flex: 1.25; display: flex; flex-direction: column; align-items: center; }
+#gradeBig { font-family: 'Anton'; font-size: 64px; color: #f5b93f; line-height: 1; text-align: right; }
+#featGrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4.5px; margin: 5px 0; }
+#featGrid .ft { width: 27px; height: 27px; border-radius: 50%; border: 2px solid #3c4c68; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #5a6c86; background: #131e33; }
+#featGrid .ft.got { border-color: #d9a441; background: #f5b93f; color: #131313; font-weight: 900; }
+#boonChips { display: flex; flex-wrap: wrap; gap: 4px; }
+#boonChips .bchip { background: #131e33; border: 1.5px solid #3c4c68; color: #5a6c86; border-radius: 5px; font-size: 11px; font-weight: 900; padding: 2px 7px; }
+#boonChips .bchip.got { background: #2e5d43; border-color: #57d977; color: #d9ffe2; }
+/* dawn / death / win */
+.centerScr { justify-content: center; background: rgba(5,9,18,.78); }
+.ledger { position: static; width: 620px; text-align: center; padding: 22px 30px; }
+.ledger h2 { font-size: 40px; color: #f5b93f; }
+.ledger .lrow { display: flex; justify-content: space-between; font-size: 15px; font-weight: 800; padding: 4px 6px; border-bottom: 1px solid #2c3c58; }
+.ledger .lrow b { color: #ffd75e; font-family: 'Anton'; font-weight: 400; }
+#dawnCards { display: flex; gap: 10px; margin: 14px 0; }
+.booncard { flex: 1; background: #131e33; border: 2px solid #d9a441; border-radius: 10px; padding: 12px 10px; cursor: pointer; text-align: center; }
+.booncard:hover { background: #2a2118; }
+.booncard .code { font-family: 'Anton'; font-size: 24px; color: #f5b93f; }
+.booncard .bn2 { font-family: 'Anton'; font-size: 14.5px; color: #fff; margin: 2px 0; }
+.booncard .bd { font-size: 11.5px; font-weight: 700; color: #c8d2e0; line-height: 1.35; }
 </style>
 </head>
 <body>
-<div id="scene" aria-label="EMBERWAKE 3D world"></div>
+<canvas id="cv"></canvas>
 
-<div id="hud" class="hidden">
-  <div id="stats" class="parchment">
-    <div class="row"><span class="lab">♥ HEALTH</span><div class="bar"><div class="fill" id="f-health"></div></div><span class="num" id="n-health"></span></div>
-    <div class="row"><span class="lab">🍖 HUNGER</span><div class="bar"><div class="fill" id="f-hunger"></div></div><span class="num" id="n-hunger"></span></div>
-    <div class="row"><span class="lab">🔥 WARMTH</span><div class="bar"><div class="fill" id="f-warmth"></div></div><span class="num" id="n-warmth"></span></div>
-    <div class="row"><span class="lab">⚡ STAMINA</span><div class="bar"><div class="fill" id="f-stamina"></div></div><span class="num" id="n-stamina"></span></div>
-  </div>
-  <div id="clockbox">
-    <div id="dayline">DAY 1 · DAWN</div>
-    <div id="dial"><div class="orb" id="orb-sun"></div><div class="orb" id="orb-moon"></div></div>
-    <div id="weatherline">☀ CLEAR · NEXT ☀</div>
-  </div>
-  <div id="objective" class="parchment">
-    <div class="ttl" id="obj-title">DAY 1 — THE WRECK</div>
-    <div class="txt" id="obj-text">Gather wood and stone. Raise a fire before dark.</div>
-  </div>
-  <div id="invstrip" class="parchment">
-    <div class="ttl">🎒 KEEPSACK</div>
-    <div id="invcounts"></div>
-  </div>
-  <div id="hotbar"></div>
-  <div id="hint"></div>
-  <div id="banner" class="hidden"><div class="big"></div><div class="sub"></div></div>
-  <div id="zonebanner" class="hidden"><div class="zn"></div></div>
-  <button id="mutebtn" class="brass-btn" style="font-size:13px;padding:5px 12px;">SOUND ON</button>
-</div>
-<div id="vignette"></div>
-<div id="popups"></div>
-
-<div id="craft-panel" class="parchment hidden">
-  <h3>⚒ THE KEEPER'S CRAFT</h3>
-  <div class="serif" style="font-size:14px">Work near a <b>workbench</b> to unlock the marked tier-two craft.</div>
-  <div id="craft-tabs"></div>
-  <div id="craft-list"></div>
-  <div class="serif" style="font-size:12.5px;margin-top:8px">TAB closes · click CRAFT to make · kits are placed with C</div>
+<div class="panel" id="stats">
+  <div class="row"><span class="lab">HEALTH</span><div class="bar"><i id="stHealthF"></i></div><span class="num" id="stHealth">100</span></div>
+  <div class="row"><span class="note" id="noteHunger"></span><span class="lab">HUNGER</span><div class="bar"><i id="stHungerF"></i></div><span class="num" id="stHunger">100</span></div>
+  <div class="row"><span class="note" id="noteWarmth"></span><span class="lab">WARMTH</span><div class="bar"><i id="stWarmthF"></i></div><span class="num" id="stWarmth">100</span></div>
 </div>
 
-<div id="build-strip" class="parchment hidden"></div>
-
-<div id="map-overlay" class="screen hidden">
-  <div id="map-card" class="parchment">
-    <h3>THE TIDAL ISLE — A KEEPER'S CHART</h3>
-    <canvas id="mapcanvas" width="620" height="460"></canvas>
-    <div class="serif" style="font-size:13px">M closes the chart · ✦ is you · the lamp waits at the point</div>
-  </div>
+<div class="panel" id="banner">
+  <div id="bnTitle">THE NIGHT WALKS THE RING</div>
+  <div id="bnSub">—</div>
+  <div id="bnWarn"></div>
+  <div id="bnFeed"></div>
 </div>
 
-<div id="ledger" class="screen hidden">
-  <div id="ledger-card" class="parchment">
-    <h3 id="ledger-title">NIGHT 1 SURVIVED</h3>
-    <div class="sub" id="ledger-sub">The light held. The island settles its account.</div>
-    <div id="ledger-stats"></div>
-    <div id="lesson-wrap">
-      <div class="anton" style="font-size:15px;color:#7a2d16;letter-spacing:.08em">CHOOSE A KEEPER'S LESSON</div>
-      <div id="lesson-row"></div>
+<div class="panel" id="dialwrap">
+  <canvas id="dial" width="164" height="164"></canvas>
+  <div id="dialDay">DAY 1</div>
+  <div id="dialSub">NIGHT 1 COMES IN 0:45</div>
+</div>
+
+<div class="panel" id="lordP">
+  <div id="lpTitle">THE LORD: WHAT IT DOES NEXT</div>
+  <div id="lpMoves"></div>
+  <div id="lpFoot"></div>
+</div>
+
+<div class="panel" id="beaconP">
+  <div class="t" id="bcStage">BEACON: STAGE 0 OF 5</div>
+  <div id="bcNext">NEXT: FOUNDATION</div>
+  <div id="bcCosts"></div>
+</div>
+
+<div id="centerbottom">
+  <div class="panel" id="nightbar">
+    <div id="nbLine"><span id="nbTitle">NIGHT 1 OF 12:</span><span id="nbPips"></span><span id="nbNext"></span></div>
+    <div id="nbManifest"></div>
+  </div>
+  <div class="panel" id="pack"><span class="plabel">PACK</span></div>
+</div>
+
+<div class="panel" id="inhand">
+  <div class="t">IN HAND</div>
+  <div id="ihName">BARE HANDS</div>
+  <div class="keyrow"><span class="key">SPACE</span> SWING / USE</div>
+  <div class="keyrow"><span class="key">E</span> GATHER · BUILD · REST</div>
+  <div class="keyrow"><span class="key">F</span> FEED FIRE: 2 WOOD = +60 S</div>
+  <div class="keyrow"><span class="key">C</span> CRAFT &nbsp;<span class="key">M</span> THE RUN</div>
+</div>
+
+<div id="msg"></div>
+
+<div class="screen" id="titleScr">
+  <h1>EMBERWAKE</h1>
+  <div class="sub">TWELVE NIGHTS TO THE LIGHT</div>
+  <p class="story">The packet boat comes at dawn after the twelfth night — but only for a lit beacon.
+  The dark walks the ring at 11 paces and never stops. Hold a light at camp till it passes, or outrun it and pay in hunger.
+  Four lords walk with it. Each one has an answer, and every answer can be built.</p>
+  <div class="mani" id="titleMani"></div>
+  <button id="btnStart">BEGIN THE FIRST DAY</button>
+  <div class="keys"><span><span class="key">A</span><span class="key">D</span> WALK</span><span><span class="key">SHIFT</span> RUN (HUNGER ×3.5)</span><span><span class="key">SPACE</span> SWING</span><span><span class="key">E</span> GATHER</span><span><span class="key">F</span> FEED FIRE</span><span><span class="key">C</span> CRAFT</span><span><span class="key">M</span> THE RUN</span></div>
+  <div class="footbar" id="titleFoot"></div>
+</div>
+
+<div class="screen" id="craftScr">
+  <div id="craftHead"><h2 id="craftTitle">CRAFT: 50 RECIPES</h2><span class="tag">EVERY RECIPE ANSWERS A DANGER</span></div>
+  <div id="craftBody">
+    <div id="craftCols"></div>
+    <div id="craftRail">
+      <div class="panel" id="campNow"><div class="t">CAMP NOW</div><div class="line" id="campLine1"></div><div class="line red" id="campLine2"></div></div>
+      <div class="panel" id="craftPackP"><div class="t">PACK</div><div id="craftPack"></div></div>
+      <div class="panel" id="craftDetail"><div id="cdName">—</div><div id="cdBody">—</div>
+        <div id="cdBtns"><button id="btnCraft">CRAFT</button><button class="ghost" id="btnCraftClose">CLOSE [C]</button></div></div>
     </div>
-    <div id="ledger-next" class="serif" style="font-size:14.5px;margin:8px 0 12px"></div>
-    <button id="ledger-btn" class="brass-btn">FACE THE DAY</button>
   </div>
+  <div class="footbar" id="craftFoot"></div>
 </div>
 
-<div id="pause-screen" class="screen hidden">
-  <div id="pause-card" class="parchment">
-    <h3 style="font-family:'Anton',sans-serif;font-size:34px;margin:0 0 10px">THE WATCH PAUSES</h3>
-    <div class="serif" style="font-size:15px;margin-bottom:14px">The island waits with you.</div>
-    <button id="resume-btn" class="brass-btn">RESUME</button>
-    <button id="restart-btn" class="brass-btn">RESTART THE WATCH</button>
+<div class="screen" id="runScr">
+  <h2 id="runTitle">EMBERWAKE: NIGHT 1 OF 12</h2>
+  <div class="rsub" id="runSub">THE NIGHT REACHES CAMP IN 0:45</div>
+  <div id="runBody">
+    <div class="panel rpanel"><div class="t">THE TWELVE NIGHTS</div><div id="runNights"></div></div>
+    <div id="runMid"><canvas id="ringDial" width="430" height="430"></canvas>
+      <div class="anton" id="ringCount" style="font-size:19px;color:#ffd75e;margin-top:4px"></div></div>
+    <div class="panel rpanel"><div class="t">THE RUN <span style="float:right">GRADE</span></div>
+      <div id="gradeBig">F</div><div id="gradeNext" style="text-align:right;font-size:12px;font-weight:800;color:#c8d2e0"></div>
+      <div class="t" id="featTitle" style="margin-top:8px">FEATS 0 OF 28</div><div id="featGrid"></div>
+      <div class="t" id="boonTitle">BOONS 0 OF 22</div><div id="boonChips"></div>
+      <div class="t" id="runBeacon" style="margin-top:8px">BEACON: STAGE 0 OF 5</div></div>
   </div>
+  <div class="footbar" id="runFoot"></div>
 </div>
 
-<div id="title-screen" class="screen">
-  <div id="title-card" class="parchment">
-    <h1>EMBERWAKE</h1>
-    <h2>Seven Nights to the Light</h2>
-    <div id="manifest">6 ZONES · 14 RESOURCES · 22 RECIPES · 10 STRUCTURES · 6 CREATURES<br>4 WEATHERS · 10 LESSONS · 7 NIGHTS · 1 LIGHT TO SAVE YOU</div>
-    <div class="story">You are the keeper's apprentice, washed ashore when the supply skiff wrecked.
-      The lighthouse on the point has stood dark for years — and a rescue packet passes at dawn on
-      <b>Day 8</b>, but only a lit beacon will bring her in. By day the island is generous.
-      By night, <b>the Hollow</b> come down from the pines, and only firelight turns them back.</div>
-    <div id="controls-card">
-      <b>WASD</b> move · <b>SHIFT</b> sprint · <b>SPACE</b> dodge · <b>MOUSE</b> aim · <b>CLICK</b> use tool / attack<br>
-      <b>E</b> gather &amp; interact · <b>F</b> tend fire / light the lamp · <b>TAB</b> craft · <b>C</b> build · <b>M</b> chart<br>
-      <b>1–6</b> hotbar · <b>Q</b> bandage · <b>ESC</b> pause · eat from the hotbar's MEAL slot
-    </div>
-    <br>
-    <button id="start-btn" class="brass-btn" style="font-size:21px">PUT ASHORE&nbsp; [ENTER]</button>
-    <div id="bestline"></div>
+<div class="screen centerScr" id="dawnScr">
+  <div class="panel ledger"><h2 id="dawnTitle">NIGHT 1 HELD</h2>
+    <div id="dawnStats"></div>
+    <div style="font-family:'Anton';font-size:16px;color:#f5b93f;margin-top:12px">CHOOSE WHAT THE DAWN TEACHES YOU</div>
+    <div id="dawnCards"></div>
+    <div class="dim" style="font-size:12px;font-weight:700" id="dawnTomorrow"></div>
   </div>
+  <div class="footbar" id="dawnFoot"></div>
 </div>
 
-<script src="./vendor/three.min.js"></script>
-<script type="module" src="./src/main.mjs"></script>
+<div class="screen centerScr" id="deathScr">
+  <div class="panel ledger"><h2>THE LIGHT WENT OUT</h2>
+    <div id="deathStats"></div>
+    <p style="font-size:13.5px;font-weight:700;margin:12px 0;line-height:1.5">The ring keeps what you built. The dark keeps the rest.<br>Somewhere out there, the beacon still waits for its lamp.</p>
+    <button id="btnRetry">WALK THE RING AGAIN</button>
+  </div>
+  <div class="footbar" id="deathFoot"></div>
+</div>
+
+<div class="screen centerScr" id="winScr">
+  <div class="panel ledger"><h2 id="winTitle">RESCUED AT DAWN</h2>
+    <div id="winStats"></div>
+    <p style="font-size:13.5px;font-weight:700;margin:12px 0;line-height:1.5" id="winText"></p>
+    <button id="btnAgain">WALK IT AGAIN</button>
+  </div>
+  <div class="footbar" id="winFoot"></div>
+</div>
+
+<script type="module" src="src/main.mjs"></script>
 </body>
 </html>
