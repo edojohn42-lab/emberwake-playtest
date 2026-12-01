@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EMBERWAKE — Seven Nights to the Light</title>
+<style>
+  @font-face { font-family: 'Anton'; src: url('./fonts/anton.woff2') format('woff2'); font-display: swap; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f16; }
+  #scene { position: fixed; inset: 0; }
+  #scene canvas { display: block; }
+  .anton { font-family: 'Anton', 'Arial Narrow', sans-serif; letter-spacing: .04em; }
+  .serif { font-family: Georgia, 'Times New Roman', serif; }
+  .hidden { display: none !important; }
+
+  /* ---------- shared parchment & brass ---------- */
+  .parchment {
+    background: linear-gradient(160deg, #e8d5a8 0%, #dcc48f 55%, #cdb37c 100%);
+    border: 3px solid #6d5322; outline: 2px solid #2e2410; outline-offset: -7px;
+    box-shadow: 0 10px 34px rgba(0,0,0,.55), inset 0 0 42px rgba(122,90,32,.35);
+    color: #2c2110;
+  }
+  .brass-btn {
+    font-family: 'Anton', sans-serif; letter-spacing: .06em; cursor: pointer;
+    background: linear-gradient(180deg, #8a6a2c, #6d5322); color: #f4e6bd;
+    border: 2px solid #2e2410; padding: 9px 20px; font-size: 17px;
+    box-shadow: 0 3px 0 #2e2410, inset 0 1px 0 rgba(255,240,200,.5);
+  }
+  .brass-btn:hover { background: linear-gradient(180deg, #a07c34, #7d5f27); }
+  .brass-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #2e2410; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  #stats { position: absolute; top: 14px; left: 14px; width: 252px; padding: 10px 12px 8px; pointer-events: none; }
+  #stats .row { display: flex; align-items: center; gap: 7px; margin: 4px 0; }
+  #stats .lab { font-family: 'Anton', sans-serif; font-size: 12.5px; width: 74px; color: #3a2a10; letter-spacing: .05em; }
+  #stats .bar { flex: 1; height: 13px; background: #241a0c; border: 1.5px solid #2e2410; position: relative; }
+  #stats .fill { position: absolute; inset: 1px auto 1px 1px; transition: width .25s; }
+  #stats .num { font-family: 'Anton', sans-serif; font-size: 12.5px; width: 26px; text-align: right; color: #3a2a10; }
+  #f-health { background: linear-gradient(90deg, #a3271e, #d84a35); }
+  #f-hunger { background: linear-gradient(90deg, #b06f1d, #e2a63d); }
+  #f-warmth { background: linear-gradient(90deg, #c2501f, #ef8b3a); }
+  #f-stamina { background: linear-gradient(90deg, #4d7a2e, #7fb84a); }
+  #clockbox { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; }
+  #dayline { font-family: 'Anton', sans-serif; font-size: 24px; color: #f4e6bd; text-shadow: 0 2px 0 #000, 0 0 14px rgba(0,0,0,.7); letter-spacing: .08em; }
+  #dial { width: 64px; height: 64px; margin: 2px auto 0; border-radius: 50%; border: 3px solid #6d5322;
+    background: radial-gradient(circle at 50% 42%, #31435f 0 55%, #1c2739 56% 100%); position: relative; box-shadow: 0 4px 14px rgba(0,0,0,.6); }
+  #dial .orb { position: absolute; width: 17px; height: 17px; border-radius: 50%; left: 50%; top: 50%; }
+  #orb-sun { background: radial-gradient(circle at 40% 35%, #ffe9a3, #f5b93d); box-shadow: 0 0 12px #f5b93d; }
+  #orb-moon { background: radial-gradient(circle at 38% 34%, #f2f4e8, #b9c2b2); box-shadow: 0 0 10px #cfd8c8; }
+  #weatherline { font-family: 'Anton', sans-serif; font-size: 14.5px; color: #e9d9ae; text-shadow: 0 1px 0 #000, 0 0 10px rgba(0,0,0,.8); margin-top: 3px; letter-spacing: .06em; }
+  #objective { position: absolute; right: 14px; top: 14px; width: 264px; padding: 9px 12px; pointer-events: none; }
+  #objective .ttl { font-family: 'Anton', sans-serif; font-size: 13px; color: #7a2d16; letter-spacing: .07em; }
+  #objective .txt { font-family: Georgia, serif; font-size: 14.5px; line-height: 1.3; margin-top: 2px; }
+  #hotbar { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; }
+  .slot { width: 58px; height: 58px; background: rgba(20,16,8,.82); border: 2px solid #6d5322; position: relative; color: #e9d9ae; }
+  .slot.sel { border-color: #f0c95c; box-shadow: 0 0 12px rgba(240,201,92,.65); }
+  .slot .ic { position: absolute; inset: 4px 4px 15px; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+  .slot .nm { position: absolute; left: 0; right: 0; bottom: 1px; text-align: center; font-family: 'Anton', sans-serif; font-size: 8.5px; letter-spacing: .03em; }
+  .slot .ct { position: absolute; top: 1px; right: 4px; font-family: 'Anton', sans-serif; font-size: 12px; color: #ffd968; text-shadow: 0 1px 0 #000; }
+  .slot .key { position: absolute; top: 1px; left: 4px; font-size: 9.5px; color: #b7a678; font-family: 'Anton', sans-serif; }
+  #invstrip { position: absolute; bottom: 12px; left: 14px; width: 252px; padding: 8px 11px; pointer-events: none; }
+  #invstrip .ttl { font-family: 'Anton', sans-serif; font-size: 12px; letter-spacing: .07em; color: #7a2d16; }
+  #invcounts { font-family: Georgia, serif; font-size: 13px; line-height: 1.45; margin-top: 2px; }
+  #hint { position: absolute; bottom: 82px; left: 50%; transform: translateX(-50%); font-family: 'Anton', sans-serif;
+    font-size: 16px; color: #ffe9a3; text-shadow: 0 1px 0 #000, 0 0 12px rgba(0,0,0,.85); letter-spacing: .05em; }
+  #banner { position: absolute; top: 21%; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; }
+  #banner .big { font-family: 'Anton', sans-serif; font-size: 44px; color: #f4e6bd; text-shadow: 0 3px 0 #201605, 0 0 26px rgba(0,0,0,.8); letter-spacing: .06em; }
+  #banner .sub { font-family: Georgia, serif; font-style: italic; font-size: 18px; color: #e8d5a8; text-shadow: 0 1px 0 #000, 0 0 12px rgba(0,0,0,.9); }
+  #zonebanner { position: absolute; bottom: 19%; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; }
+  #zonebanner .zn { font-family: 'Anton', sans-serif; font-size: 27px; color: #efe0b4; text-shadow: 0 2px 0 #000, 0 0 16px rgba(0,0,0,.75); letter-spacing: .14em; }
+  #vignette { position: fixed; inset: 0; pointer-events: none; z-index: 6; box-shadow: inset 0 0 0 rgba(160,20,10,0); transition: box-shadow .3s; }
+  #popups { position: fixed; inset: 0; pointer-events: none; z-index: 7; overflow: hidden; }
+  .popup { position: absolute; font-family: 'Anton', sans-serif; font-size: 17px; color: #ffe9a3; text-shadow: 0 1px 0 #000, 0 0 8px rgba(0,0,0,.8); transform: translate(-50%,-50%); white-space: nowrap; }
+  .popup.dmg { color: #ff9a7a; } .popup.hurt { color: #ff5f4a; font-size: 19px; } .popup.heal { color: #a5e08a; }
+  #mutebtn { position: absolute; bottom: 12px; right: 14px; pointer-events: auto; }
+
+  /* ---------- full screens ---------- */
+  .screen { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; }
+  #title-screen { background: linear-gradient(180deg, rgba(8,10,18,.24), rgba(8,10,18,.55)); }
+  #title-card { text-align: center; padding: 30px 54px 26px; max-width: 860px; }
+  #title-card h1 { font-family: 'Anton', sans-serif; font-size: 74px; margin: 0; color: #33240c; letter-spacing: .05em; line-height: .95; }
+  #title-card h2 { font-family: Georgia, serif; font-style: italic; font-weight: normal; font-size: 21px; margin: 6px 0 0; color: #6d3b16; }
+  #manifest { font-family: 'Anton', sans-serif; font-size: 15.5px; letter-spacing: .05em; color: #7a2d16; margin: 15px 0 4px; line-height: 1.5; }
+  #title-card .story { font-family: Georgia, serif; font-size: 15.5px; line-height: 1.45; margin: 8px auto 14px; max-width: 620px; }
+  #controls-card { display: inline-block; text-align: left; font-family: Georgia, serif; font-size: 13.5px; line-height: 1.55;
+    border-top: 2px solid #6d5322; border-bottom: 2px solid #6d5322; padding: 8px 18px; margin-bottom: 16px; }
+  #controls-card b { font-family: 'Anton', sans-serif; font-weight: normal; font-size: 12px; color: #7a2d16; }
+  #bestline { font-family: 'Anton', sans-serif; font-size: 13px; color: #6d5322; margin-top: 10px; letter-spacing: .06em; }
+
+  /* ---------- panels ---------- */
+  #craft-panel { position: fixed; z-index: 15; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 700px; max-height: 82vh; padding: 18px 22px; pointer-events: auto; }
+  #craft-panel h3 { font-family: 'Anton', sans-serif; margin: 0 0 4px; font-size: 26px; letter-spacing: .05em; }
+  #craft-tabs { display: flex; gap: 6px; margin: 8px 0 10px; }
+  .ctab { font-family: 'Anton', sans-serif; font-size: 13.5px; padding: 5px 14px; cursor: pointer; background: #b99b58; border: 2px solid #2e2410; color: #2c2110; }
+  .ctab.sel { background: #6d5322; color: #f4e6bd; }
+  #craft-list { overflow-y: auto; max-height: 52vh; }
+  .recipe { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-bottom: 1px solid rgba(109,83,34,.45); }
+  .recipe .ic { font-size: 22px; width: 30px; text-align: center; }
+  .recipe .nm { font-family: 'Anton', sans-serif; font-size: 15.5px; width: 148px; }
+  .recipe .cost { flex: 1; font-family: Georgia, serif; font-size: 13.5px; }
+  .recipe .cost .lack { color: #a3271e; font-weight: bold; }
+  .recipe .cost .have { color: #476b23; }
+  .recipe button { font-family: 'Anton', sans-serif; font-size: 13px; padding: 5px 13px; cursor: pointer; background: #6d5322; color: #f4e6bd; border: 2px solid #2e2410; }
+  .recipe button:disabled { opacity: .38; cursor: default; }
+  .recipe .tag { font-family: 'Anton', sans-serif; font-size: 10.5px; color: #7a2d16; }
+  #build-strip { position: fixed; z-index: 15; bottom: 86px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; padding: 9px; pointer-events: auto; }
+  .bitem { width: 74px; text-align: center; cursor: pointer; padding: 5px 2px 4px; border: 2px solid transparent; }
+  .bitem.sel { border-color: #7a2d16; background: rgba(122,45,22,.14); }
+  .bitem .ic { font-size: 25px; } .bitem .nm { font-family: 'Anton', sans-serif; font-size: 9.5px; line-height: 1.15; }
+  .bitem .ct { font-family: 'Anton', sans-serif; font-size: 11px; color: #7a2d16; }
+  #map-overlay { background: rgba(6,8,14,.72); }
+  #map-card { padding: 18px 22px 14px; text-align: center; }
+  #map-card h3 { font-family: 'Anton', sans-serif; margin: 0 0 8px; font-size: 24px; letter-spacing: .06em; }
+  #ledger { background: rgba(6,8,14,.45); }
+  #ledger-card { width: 720px; padding: 24px 30px 20px; text-align: center; }
+  #ledger-card h3 { font-family: 'Anton', sans-serif; font-size: 40px; margin: 0; letter-spacing: .05em; }
+  #ledger-card .sub { font-family: Georgia, serif; font-style: italic; font-size: 16.5px; margin-top: 4px; }
+  #ledger-stats { display: flex; justify-content: center; gap: 26px; margin: 16px 0 6px; font-family: Georgia, serif; font-size: 15px; }
+  #ledger-stats b { font-family: 'Anton', sans-serif; font-size: 24px; display: block; color: #7a2d16; }
+  #lesson-row { display: flex; gap: 12px; justify-content: center; margin: 14px 0 8px; }
+  .lesson { width: 200px; padding: 12px 12px 10px; cursor: pointer; border: 3px solid #6d5322; background: rgba(255,248,225,.5); text-align: center; }
+  .lesson:hover { background: rgba(255,248,225,.92); }
+  .lesson .track { font-family: 'Anton', sans-serif; font-size: 11px; color: #7a2d16; letter-spacing: .1em; }
+  .lesson .nm { font-family: 'Anton', sans-serif; font-size: 19px; margin: 3px 0; }
+  .lesson .ds { font-family: Georgia, serif; font-size: 13px; line-height: 1.35; }
+  #pause-screen { background: rgba(6,8,14,.6); }
+  #pause-card { padding: 26px 44px; text-align: center; }
+  #pause-card h3 { font-family: 'Anton', sans-serif'; font-size: 34px; margin: 0 0 12px; }
+</style>
+</head>
+<body>
+<div id="scene" aria-label="EMBERWAKE 3D world"></div>
+
+<div id="hud" class="hidden">
+  <div id="stats" class="parchment">
+    <div class="row"><span class="lab">♥ HEALTH</span><div class="bar"><div class="fill" id="f-health"></div></div><span class="num" id="n-health"></span></div>
+    <div class="row"><span class="lab">🍖 HUNGER</span><div class="bar"><div class="fill" id="f-hunger"></div></div><span class="num" id="n-hunger"></span></div>
+    <div class="row"><span class="lab">🔥 WARMTH</span><div class="bar"><div class="fill" id="f-warmth"></div></div><span class="num" id="n-warmth"></span></div>
+    <div class="row"><span class="lab">⚡ STAMINA</span><div class="bar"><div class="fill" id="f-stamina"></div></div><span class="num" id="n-stamina"></span></div>
+  </div>
+  <div id="clockbox">
+    <div id="dayline">DAY 1 · DAWN</div>
+    <div id="dial"><div class="orb" id="orb-sun"></div><div class="orb" id="orb-moon"></div></div>
+    <div id="weatherline">☀ CLEAR · NEXT ☀</div>
+  </div>
+  <div id="objective" class="parchment">
+    <div class="ttl" id="obj-title">DAY 1 — THE WRECK</div>
+    <div class="txt" id="obj-text">Gather wood and stone. Raise a fire before dark.</div>
+  </div>
+  <div id="invstrip" class="parchment">
+    <div class="ttl">🎒 KEEPSACK</div>
+    <div id="invcounts"></div>
+  </div>
+  <div id="hotbar"></div>
+  <div id="hint"></div>
+  <div id="banner" class="hidden"><div class="big"></div><div class="sub"></div></div>
+  <div id="zonebanner" class="hidden"><div class="zn"></div></div>
+  <button id="mutebtn" class="brass-btn" style="font-size:13px;padding:5px 12px;">SOUND ON</button>
+</div>
+<div id="vignette"></div>
+<div id="popups"></div>
+
+<div id="craft-panel" class="parchment hidden">
+  <h3>⚒ THE KEEPER'S CRAFT</h3>
+  <div class="serif" style="font-size:14px">Work near a <b>workbench</b> to unlock the marked tier-two craft.</div>
+  <div id="craft-tabs"></div>
+  <div id="craft-list"></div>
+  <div class="serif" style="font-size:12.5px;margin-top:8px">TAB closes · click CRAFT to make · kits are placed with C</div>
+</div>
+
+<div id="build-strip" class="parchment hidden"></div>
+
+<div id="map-overlay" class="screen hidden">
+  <div id="map-card" class="parchment">
+    <h3>THE TIDAL ISLE — A KEEPER'S CHART</h3>
+    <canvas id="mapcanvas" width="620" height="460"></canvas>
+    <div class="serif" style="font-size:13px">M closes the chart · ✦ is you · the lamp waits at the point</div>
+  </div>
+</div>
+
+<div id="ledger" class="screen hidden">
+  <div id="ledger-card" class="parchment">
+    <h3 id="ledger-title">NIGHT 1 SURVIVED</h3>
+    <div class="sub" id="ledger-sub">The light held. The island settles its account.</div>
+    <div id="ledger-stats"></div>
+    <div id="lesson-wrap">
+      <div class="anton" style="font-size:15px;color:#7a2d16;letter-spacing:.08em">CHOOSE A KEEPER'S LESSON</div>
+      <div id="lesson-row"></div>
+    </div>
+    <div id="ledger-next" class="serif" style="font-size:14.5px;margin:8px 0 12px"></div>
+    <button id="ledger-btn" class="brass-btn">FACE THE DAY</button>
+  </div>
+</div>
+
+<div id="pause-screen" class="screen hidden">
+  <div id="pause-card" class="parchment">
+    <h3 style="font-family:'Anton',sans-serif;font-size:34px;margin:0 0 10px">THE WATCH PAUSES</h3>
+    <div class="serif" style="font-size:15px;margin-bottom:14px">The island waits with you.</div>
+    <button id="resume-btn" class="brass-btn">RESUME</button>
+    <button id="restart-btn" class="brass-btn">RESTART THE WATCH</button>
+  </div>
+</div>
+
+<div id="title-screen" class="screen">
+  <div id="title-card" class="parchment">
+    <h1>EMBERWAKE</h1>
+    <h2>Seven Nights to the Light</h2>
+    <div id="manifest">6 ZONES · 14 RESOURCES · 22 RECIPES · 10 STRUCTURES · 6 CREATURES<br>4 WEATHERS · 10 LESSONS · 7 NIGHTS · 1 LIGHT TO SAVE YOU</div>
+    <div class="story">You are the keeper's apprentice, washed ashore when the supply skiff wrecked.
+      The lighthouse on the point has stood dark for years — and a rescue packet passes at dawn on
+      <b>Day 8</b>, but only a lit beacon will bring her in. By day the island is generous.
+      By night, <b>the Hollow</b> come down from the pines, and only firelight turns them back.</div>
+    <div id="controls-card">
+      <b>WASD</b> move · <b>SHIFT</b> sprint · <b>SPACE</b> dodge · <b>MOUSE</b> aim · <b>CLICK</b> use tool / attack<br>
+      <b>E</b> gather &amp; interact · <b>F</b> tend fire / light the lamp · <b>TAB</b> craft · <b>C</b> build · <b>M</b> chart<br>
+      <b>1–6</b> hotbar · <b>Q</b> bandage · <b>ESC</b> pause · eat from the hotbar's MEAL slot
+    </div>
+    <br>
+    <button id="start-btn" class="brass-btn" style="font-size:21px">PUT ASHORE&nbsp; [ENTER]</button>
+    <div id="bestline"></div>
+  </div>
+</div>
+
+<script src="./vendor/three.min.js"></script>
+<script type="module" src="./src/main.mjs"></script>
+</body>
+</html>
