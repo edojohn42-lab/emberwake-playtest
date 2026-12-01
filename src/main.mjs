@@ -184,13 +184,15 @@ function stageFromQuery() {
   if (shot === 'craft') { campKit(G, true); G.screen = 'craft'; show('craft'); return; }
   if (shot === 'day') {
     campKit(G, false); G.nightNum = 8; G.stats.nights = 8; G.day = 9; G.weather = 'RAIN';
-    G.edge = mod(G.player.pos - 60, 1200); G.stageRun = true; G.screen = 'play';
-    G.creatures.push({ cid: 'boar', pos: mod(G.player.pos + 38, 1200), hp: 34, maxhp: 34, atkT: 0, dead: false, wob: 1 });
-    G.creatures.push({ cid: 'hound', pos: mod(G.player.pos - 34, 1200), hp: 24, maxhp: 24, atkT: 0, dead: false, wob: 2 });
-    // day life at the frame's edges, and a gather popup by the keeper (v3)
-    for (const [cid, off] of [['stag', 118], ['crab', -88]]) {
+    // v3.1: the frame shows the day ENDING — the night sector's wall
+    // arriving at the left edge with its dusk band lit, the first hunters
+    // coming out of the spill, and the keeper running in the light that
+    // is left. dayPin (see frame()) holds the wall and cast on their
+    // marks so the transition stays in frame until the capture.
+    G.edge = mod(G.player.pos - 118, 1200); G.stageRun = true; G.dayPin = true; G.screen = 'play';
+    for (const [cid, off] of [['umbraling', -110], ['hound', -84], ['crab', -62], ['boar', 54], ['stag', 80]]) {
       const def = CREATURE[cid];
-      G.creatures.push({ cid, pos: mod(G.player.pos + off, 1200), hp: def.hp, maxhp: def.hp, atkT: 0, dead: false, wob: 3 });
+      G.creatures.push({ cid, pos: mod(G.player.pos + off, 1200), hp: def.hp, maxhp: def.hp, atkT: 0, dead: false, wob: Math.abs(off) });
     }
     G.popups.push({ pos: mod(G.player.pos + 6, 1200), text: '+1 SALT', col: '#ffd75e', t: -0.9 }); // negative t: surfaces just before the capture
     return;
@@ -289,6 +291,18 @@ function frame(ts) {
         if (h && fire) { h.pos = mod(fire.pos + 34, 1200); h.waitAt = fire; }
         G.player.hp = G.player.maxhp || 100; G.player.hurtT = 0; G.popups.length = 0;
       }
+    }
+    // staging only: the day frame's transition, PINNED — the wall holds
+    // its distance behind the running keeper so the dark stays at the
+    // frame's edge, and the cast holds its marks around him (v3.1)
+    if (G.dayPin) {
+      G.edge = mod(G.player.pos - 118, 1200);
+      for (const c of G.creatures) {
+        if (c.dead) continue;
+        if (c.pinOff == null) c.pinOff = dist(c.pos, G.player.pos);
+        c.pos = mod(G.player.pos + c.pinOff, 1200);
+      }
+      G.player.hurtT = 0;
     }
     if (G.lord && !wasLord) sfx.lord();
     if (G.inNight && !wasNight) sfx.night();
