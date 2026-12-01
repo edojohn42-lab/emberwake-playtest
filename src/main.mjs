@@ -2,7 +2,7 @@
 // and the window.__EMBER2 state hook the headless checks drive.
 import { MATERIALS, MAT_IDS, RECIPES, RECIPE, CATS, NIGHTS, LORDS, CREATURE, FEATS, BOONS, BOON, MANIFEST } from './data.mjs';
 import { createGame, update, craft, gather, feedFire, buildBeacon, useSelected, chooseBoon, hotbar, mod, dist, fmt, nightGap, nightSpeed } from './world.mjs';
-import { drawWorld, drawRingDial, updateHUD } from './render.mjs';
+import { drawWorld, drawRingDial, updateHUD, iconImg } from './render.mjs';
 import { sfx } from './audio.mjs';
 
 const $ = id => document.getElementById(id);
@@ -38,7 +38,7 @@ function buildCraft() {
     RECIPES.filter(r => r.cat === cat).map(r => {
       const afford = Object.entries(r.cost).every(([m, n]) => (G.inv[m] || 0) >= n);
       return `<div class="card${r.id === selRecipe ? ' sel' : ''}${afford ? '' : ' dim'}" data-id="${r.id}">
-        <div class="nm"><span class="cic">${r.id.slice(0, 2).toUpperCase()}</span>${r.name}</div><div class="use">${r.use}</div>
+        <div class="nm"><span class="cic">${iconImg(r.id)}</span>${r.name}</div><div class="use">${r.use}</div>
         <div class="cost">NEEDS ${Object.entries(r.cost).map(([m, n]) => `${n} ${SHORT[m]}`).join(', ')}</div>
         <div class="role">${r.role}</div></div>`;
     }).join('') + '</div>').join('');
@@ -46,12 +46,12 @@ function buildCraft() {
     el.addEventListener('click', () => { selRecipe = el.dataset.id; buildCraft(); });
   $('craftPack').innerHTML = MAT_IDS.filter(m => (G.inv[m] || 0) > 0).map(m =>
     `<div class="slot"><span class="ic"><span class="chip" style="background:${MATERIALS[m][2]}">${MATERIALS[m][1]}</span></span><div class="nm">${MATERIALS[m][0]}</div><span class="ct">${G.inv[m]}</span></div>`).join('')
-    + RECIPES.filter(r => G.owned[r.id]).map(r => `<div class="slot"><span class="ic"><span class="chip" style="background:#d9a441">${r.id.slice(0, 2).toUpperCase()}</span></span><div class="nm">${r.name}</div></div>`).join('');
+    + RECIPES.filter(r => G.owned[r.id]).map(r => `<div class="slot"><span class="ic">${iconImg(r.id)}</span><div class="nm">${r.name}</div></div>`).join('');
   const fire = G.structures.filter(s => RECIPE[s.id].fx.fuel).sort((a, b) => (a.fuel) - (b.fuel))[0];
   $('campLine1').textContent = `DAY ${G.day} · ${G.weather} · ${G.structures.length} THINGS BUILT · BEACON STAGE ${G.beacon} OF 5`;
   $('campLine2').textContent = fire ? (fire.fuel > 0 ? `FIRE OUT IN ${Math.ceil(fire.fuel)} S IF UNFED` : 'THE CAMP FIRE IS OUT') : 'NO FIRE LIT AT CAMP';
   const r = RECIPE[selRecipe];
-  $('cdName').textContent = r.name;
+  $('cdName').innerHTML = iconImg(r.id) + r.name;
   // a plain-language spec line from the recipe's own numbers (v3)
   const fx = r.fx || {}, spec = [];
   if (fx.light) spec.push(`LIGHT ${fx.light} PACES`);
@@ -183,7 +183,7 @@ function stageFromQuery() {
   if (!shot) { campKit(G, false); return; }
   if (shot === 'craft') { campKit(G, true); G.screen = 'craft'; show('craft'); return; }
   if (shot === 'day') {
-    campKit(G, false); G.nightNum = 8; G.stats.nights = 8; G.day = 9; G.weather = 'RAIN';
+    campKit(G, false); G.nightNum = 8; G.stats.nights = 8; G.day = 9; G.weather = 'SNOW';
     // v3.1: the frame shows the day ENDING — the night sector's wall
     // arriving at the left edge with its dusk band lit, the first hunters
     // coming out of the spill, and the keeper running in the light that

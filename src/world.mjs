@@ -206,7 +206,7 @@ function endNight(g) {
   for (const n of g.nodes) n.left = 3;
   for (const s of g.structures) if (s.id === 'garden') addItem(g, 'berry', 2);
   if (hasBoon(g, 'DP')) g.player.hp = Math.min(g.player.maxhp || 100, g.player.hp + 10);
-  g.day++; g.weather = g.weatherNext; g.weatherNext = Math.random() < 0.55 ? 'CLEAR' : Math.random() < 0.66 ? 'RAIN' : 'ASHFALL';
+  g.day++; g.weather = g.weatherNext; g.weatherNext = Math.random() < 0.5 ? 'CLEAR' : Math.random() < 0.6 ? 'RAIN' : Math.random() < 0.5 ? 'ASHFALL' : 'SNOW';
   g.screen = 'dawn';
 }
 export function chooseBoon(g, code) {
@@ -256,6 +256,7 @@ export function update(g, dt) {
   let wDrain = 0;
   if (g.inNight && !litAt(g, p.pos)) wDrain = 0.55;
   if (g.weather === 'RAIN' && g.inNight) wDrain += 0.3;
+  if (g.weather === 'SNOW') wDrain += g.inNight ? 0.5 : 0.22;
   if (g.worn.coat) wDrain *= 0.5;
   if (hasBoon(g, 'EM')) wDrain *= 0.67;
   if (p.move === 0 && hasBoon(g, 'VK')) wDrain = 0;

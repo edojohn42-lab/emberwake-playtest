@@ -1,30 +1,74 @@
-// EMBERWAKE v2 — render.mjs: draws the ring world on canvas and keeps the DOM HUD
-// honest. Flat vector shapes, bold outlines, saturated biome colour, and light that
-// is drawn as real radial glow so a fire reads from across the screenshot.
 import { RING, NIGHT_WIDTH, MATERIALS, RECIPE, CREATURE, LORDS, NIGHTS, BEACON_STAGES, MANIFEST, biomeAt } from './data.mjs';
 import { mod, dist, fmt, lights, brightestLight, nightGap, runSpeed, nightSpeed, beaconNext, hotbar } from './world.mjs';
 
 export const PX = 4.6; // pixels per pace (v3: a closer camera — figures fill more of the frame)
 const $ = id => document.getElementById(id);
 const groundY = (H, dx) => H * 0.76 + dx * dx * 0.0008;
-// deterministic 0..1 hash of a world cell, so scenery is stable while scrolling
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
-// mix two #rrggbb colours, f of the way from a to b — for rim bands and shades
 const mix = (a, b, f) => {
   const pa = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.slice(i, i + 2), 16));
   return `rgb(${pa.map((v, i) => Math.round(v + (pb[i] - v) * f)).join(',')})`;
 };
-// screen height of each lord: two and a half to three times the keeper
 export const LORD_H = { candleeater: 258, talldrowner: 312, hollowchoir: 280, unkindled: 296 };
-// v3.1 figure shading: darken a colour toward night-black, or warm-lighten it
 const dk = (col, f) => mix(col, '#07080f', f);
 const lt = (col, f) => mix(col, '#fff3d0', f);
-// a two-segment limb (shoulder, elbow, hand) with round joints
+const IPAL = { s: '#9aa3ad', d: '#454b54', w: '#a06a28', b: '#efe9dc', g: '#f5b93f', o: '#ff8c3a', r: '#e0483e', n: '#57d977', a: '#9fd8e8', v: '#a06bd6', h: '#c98d54', e: '#ff5a2a', y: '#ffe9a3', k: '#262b33', m: '#c14b4b', t: '#7fae4c', c: '#a44a32', p: '#e88ab0' };
+const ICONS = {
+  knife: 'Ts4,4,14,13,6,14;Lw13,13,20,20', axe: 'Lw7,21,16,8;Ps15,3,21,6,19,11,13,9', pick: 'ls5,6,12,3,19,7;Lw12,8,15,20',
+  spear: 'Lw5,19,16,8;Ts15,3,20,4,17,9', sling: 'lk5,5,10,13;lk19,5,14,13;Eh12,15,5,3;Cs12,14,2',
+  caxe: 'Lw7,21,16,8;Pd15,3,21,6,19,11,13,9;Ce18,7,1.6', cpick: 'ld5,6,12,3,19,7;Lw12,8,15,20;Ce12,4,1.4',
+  cspear: 'Lw4,20,15,9;Td14,2,20,3,16,9;Ce17,5,1.3', harpoon: 'Lb6,18,15,9;Tb14,3,19,5,15,10;Lb11,11,8,10;Lb13,13,10,12',
+  torch: 'Rw11,12,2.5,9;Do12,7,5;Dy12,8.5,2.6', campfire: 'Lw5,19,19,16;Lw19,19,5,16;Do12,10,6;Dy12,11.5,3.4',
+  brazier: 'Ed12,13,8,3;Lk8,16,7,21;Lk16,16,17,21;Do12,7,4.5', lamppost: 'Rw11,9,2,12;Rk8,3,8,6;Cg12,6,1.8',
+  falsedawn: 'Rw11,13,2,8;Cg12,8,4.5;Lo12,1,12,3;Lo5,8,7,8;Lo17,8,19,8', lantern: 'Rk7,6,10,13;Ra9,8.5,6,8;Cy12,12.5,2;lk10,6,12,3;lk14,6,12,3',
+  sunlens: 'Ca12,9,5.5;Cy12,9,2;Lw9,20,12,14;Lw15,20,12,14', hearth: 'Tk4,9,12,3,20,9;Rw6,9,12,3;Do12,15,4;Rw5,20,14,1.6',
+  mothlamp: 'Rk8,7,8,11;Cn11,12,2;lk8,7,11,4;lk16,7,11,4;Ev18,6,2.6,1.8;Ev20,9,2,1.4', pyre: 'Lw4,20,20,17;Lw20,20,4,17;Do12,8,7;Dy12,10,3.6;Cs18,4,1.6',
+  cooked: 'Cm9,9,5;Cb15,15,3;Cb17,17,1.7', stew: 'Rk6,11,12,8;Rk4,9,16,2.5;ls8,7,8,4;ls12,8,12,5;ls16,7,16,4;Co10,15,1.4;Cn14,15,1.4',
+  salted: 'Rm5,9,14,8;Cb8,12,1.2;Cb12,10.5,1.2;Cb15,13,1.2;Cb10,15,1', waybread: 'Eh12,13,8,5;Lk8,10,10,13;Lk12,9.5,14,12.5;Lk16,10,18,13',
+  dried: 'Lk3,6,21,6;Rm6,6,3,10;Rm11,6,3,12;Rm16,6,3,9', bandage: 'Rb8,5,8,14;Rm10.5,9,3,6',
+  poultice: 'En12,12,6,5;lk12,17,12,20;Cr17,7,2;Cr20,10,1.6', saltpack: 'Ph8,8,16,8,18,20,6,20;Rb10,4,4,3;Cb12,13,1.3;Cb9.5,16,1.1;Cb14.5,16,1.1',
+  palisade: 'Pw3,20,3,10,5.5,6,8,10,8,20;Pw9.5,20,9.5,9,12,4.5,14.5,9,14.5,20;Pw16,20,16,10,18.5,6,21,10,21,20;Lk2,14,22,14',
+  stonewall: 'Rs4,9,16,11;Lk4,14.5,20,14.5;Lk12,9,12,14.5;Lk8,14.5,8,20;Lk16,14.5,16,20',
+  thornrow: 'Lw4,18,20,10;Tb8,13,10,8,11,14;Tb13,11,16,7,16,13;Tb17,10,20,6,20,11',
+  leanto: 'Lw4,8,18,4;Lw6,20,6,10;Lw18,20,18,6;lh7,20,7,12,17,9,17,20', perch: 'Rw6,4,12,2.5;Rw7,6,2,14;Rw15,6,2,14;Lk9,20,15,12;Lk15,20,9,12',
+  bellpost: 'Rw11,10,2,10;Rk5,4,14,2;Eg12,9,3.6,4.4;Cb12,14,1.3', chest: 'Rw5,10,14,9;Rw5,7,14,3.5;Lk12,7,12,19;Rg11,12.5,2,3',
+  cache: 'Rw7,13,11,7;Rw7,10.5,11,2.6;Lk17,10,17,3;Tr17,3,21,4.6,17,6.4', rack: 'Lw5,20,5,6;Lw19,20,19,6;Lk5,6,19,6;Rm8,6,2.6,8;Rm12,6,2.6,10;Rm16,6,2.6,7',
+  garden: 'Rw4,15,16,5;Lt8,15,8,9;Lt12,15,12,8;Lt16,15,16,10;Et8,8.5,2.2,1.4;Et12,7.5,2.2,1.4;Et16,9.5,2.2,1.4',
+  snare: 'ch12,13,5.5;Lw18,20,18,8;Lk18,8,16,9', roof: 'Pw3,10,12,5,21,10,21,13,3,13;La6,3,5,5.4;La12,2,11,4.4;La18,3,17,5.4',
+  bench: 'Rw4,10,16,2.6;Rw5.5,12.6,2.4,7;Rw16,12.6,2.4,7;Ls8,10,11,6;Ts14,5,18,8,13,9',
+  kiln: 'Es12,13,8,8;Rk9,15,6,6;Do12,17.5,2.2', forge: 'Rk5,4,4,8;Do7,6,2.4;Rd11,14,10,3;Rd14.5,17,3,3;Ce16,15.5,1.5',
+  brick: 'Rc5,8,14,9;Lk5,12.5,19,12.5;Lk12,8,12,12.5;Lk8.5,12.5,8.5,17;Lk15.5,12.5,15.5,17',
+  glass: 'Ra6,5,12,14;Lb8,16,14,8;Lb11,18,16,10', iron: 'Pd5,10,19,10,16.5,17,7.5,17;Ce9,13.5,1.4;Ce14,13.5,1.2',
+  charcoal: 'Ck7,15,3.4;Ck12,17,4;Ck17,14,3;Ce10,14,1.1;Ce15,16,1',
+  coat: 'Ph8,5,16,5,18,10,16.5,20,7.5,20,6,10;Lk12,6,12,19;lh9,5,12,8,15,5', cloak: 'Pv7,4,17,4,20,19,12,21,4,19;Lb9,8,8,14;Lb12,7,12,15;Lb15,8,16,14',
+  boots: 'Ph8,4,13,4,13,13,18,13,18,17,8,17;Lb8,8,13,8;Lb8,12,13,12', satchel: 'Rh6,9,12,10;Ph6,9,18,9,15,13,9,13;Lk8,9,5,3;Lk16,9,19,3',
+};
+const _ic = {};
+export function iconImg(id) {
+  if (!_ic[id]) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 48;
+    const x = cv.getContext('2d'); x.scale(2, 2); x.lineJoin = x.lineCap = 'round';
+    for (const op of (ICONS[id] || '').split(';')) {
+      if (!op) continue;
+      const n = op.slice(2).split(',').map(Number), col = IPAL[op[1]] || '#fff', sh = op[0];
+      x.beginPath();
+      if (sh === 'L' || sh === 'l') { x.moveTo(n[0], n[1]); for (let i = 2; i < n.length; i += 2) x.lineTo(n[i], n[i + 1]); x.strokeStyle = col; x.lineWidth = sh === 'L' ? 2.6 : 1.8; x.stroke(); continue; }
+      if (sh === 'T' || sh === 'P') { x.moveTo(n[0], n[1]); for (let i = 2; i < n.length; i += 2) x.lineTo(n[i], n[i + 1]); x.closePath(); }
+      else if (sh === 'R' || sh === 'r') x.rect(n[0], n[1], n[2], n[3]);
+      else if (sh === 'C' || sh === 'c') x.arc(n[0], n[1], n[2], 0, 7);
+      else if (sh === 'E') x.ellipse(n[0], n[1], n[2], n[3], 0, 0, 7);
+      else if (sh === 'D') { const [cx, cy, s] = n; x.moveTo(cx, cy - s); x.quadraticCurveTo(cx + s * .7, cy - s * .1, cx + s * .55, cy + s * .5); x.quadraticCurveTo(cx + s * .3, cy + s, cx, cy + s); x.quadraticCurveTo(cx - s * .3, cy + s, cx - s * .55, cy + s * .5); x.quadraticCurveTo(cx - s * .7, cy - s * .1, cx, cy - s); }
+      if (sh === 'c' || sh === 'r') { x.strokeStyle = col; x.lineWidth = 1.8; x.stroke(); }
+      else { x.fillStyle = col; x.fill(); x.strokeStyle = 'rgba(8,10,14,.4)'; x.lineWidth = .8; x.stroke(); }
+    }
+    _ic[id] = cv.toDataURL();
+  }
+  return `<img class="icn" src="${_ic[id]}" alt="">`;
+}
 function limb(ctx, x1, y1, x2, y2, x3, y3, w, col) {
   ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x3, y3); ctx.stroke();
 }
-// short finger strokes fanning from a hand point
 function fingers(ctx, x, y, dir, len, col, w) {
   ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round';
   ctx.beginPath();
@@ -41,16 +85,12 @@ export function darkness(g) {
 export function drawWorld(cv, g) {
   const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, cx = W / 2;
   const dark = darkness(g), p = g.player;
-  // v3 sky: the palette keys off whether the night is ON you, not how near
-  // it walks — his day frame stays bright teal-and-cream at 0:06 to
-  // nightfall, so ours no longer dusk-shifts the whole sky as it approaches
   const sky = ctx.createLinearGradient(0, 0, 0, H);
   const stops = g.inNight ? ['#02030c', '#060b20', '#14253f']
     : dark > 0.3 ? ['#5d6bb8', '#d98a72', '#ffd9a0']
     : ['#5fb4e8', '#a9e2c6', '#fdf0bd'];
   sky.addColorStop(0, stops[0]); sky.addColorStop(0.55, stops[1]); sky.addColorStop(1, stops[2]);
   ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
-  // stars: three sizes, a slow twinkle, denser toward the top of the sky
   if (g.inNight) {
     for (let i = 0; i < 150; i++) {
       const x = (i * 173.3) % W, y = (i * 97.7) % (H * 0.58);
@@ -59,8 +99,6 @@ export function drawWorld(cv, g) {
       const s = i % 11 === 0 ? 3 : i % 3 === 0 ? 2 : 1.4;
       ctx.fillRect(x, y, s, s);
     }
-    // v3.1: a few bright stars with a cross sparkle, so the field has points
-    // that survive the judge's downscale instead of only dust
     for (let i = 0; i < 9; i++) {
       const x = (i * 317.7 + 60) % W, y = (i * 131.3) % (H * 0.4);
       const tw = 0.7 + 0.3 * Math.sin(g.t * 2.2 + i * 2.4);
@@ -70,7 +108,6 @@ export function drawWorld(cv, g) {
       ctx.fillRect(x - 5, y - 0.7, 10, 1.4); ctx.fillRect(x - 0.7, y - 5, 1.4, 10);
     }
   }
-  // sun / moon, each with a halo so the sky has a centre of light
   const sunX = cx + 330, sunY = H * 0.30;
   if (dark > 0.6) {
     const hg = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 74);
@@ -80,14 +117,11 @@ export function drawWorld(cv, g) {
     ctx.fillStyle = 'rgba(158,170,192,.55)';
     ctx.beginPath(); ctx.arc(sunX - 8, sunY - 5, 5, 0, 7); ctx.arc(sunX + 9, sunY + 8, 3.6, 0, 7); ctx.arc(sunX + 4, sunY - 12, 2.8, 0, 7); ctx.fill();
   } else {
-    // v3.1: the sun rides lower and warmer as the dark closes in — the day
-    // visibly ends before the wall arrives
     const sY = sunY + dark * H * 0.30;
     const hg = ctx.createRadialGradient(sunX, sY, 10, sunX, sY, 96);
     hg.addColorStop(0, `rgba(255,215,94,${0.4 - dark * 0.35})`); hg.addColorStop(1, 'rgba(255,215,94,0)');
     ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(sunX, sY, 96, 0, 7); ctx.fill();
     ctx.beginPath(); ctx.arc(sunX, sY, 34, 0, 7); ctx.fillStyle = mix('#ffd75e', '#ff8a3c', dark * 0.85); ctx.fill();
-    // slow clouds, thinning as the dark comes on
     if (dark < 0.75) {
       ctx.fillStyle = `rgba(255,255,255,${0.34 - dark * 0.3})`;
       for (let i = 0; i < 5; i++) {
@@ -98,8 +132,6 @@ export function drawWorld(cv, g) {
       }
     }
   }
-  // distant hills: two jagged parallax bands carrying silhouette props —
-  // dead trees, rock spires, broken posts — anchored to world cells
   const hillY = (x, par, amp) => {
     const wp = mod(p.pos + (x - cx) / PX * par, RING);
     return groundY(H, x - cx) - 120 * par - Math.sin(wp * 0.05) * amp + (hash(Math.floor(wp / 9)) - 0.5) * amp * 0.85;
@@ -132,8 +164,6 @@ export function drawWorld(cv, g) {
       }
     }
   }
-  // ground: one curved sheet whose biome colours blend across their borders,
-  // so the ring reads as a single world with no vertical seam lines
   const ggrad = ctx.createLinearGradient(0, 0, W, 0);
   const bgrad = ctx.createLinearGradient(0, 0, W, 0); // the same sweep, whitened — the world's lit top surface
   { let last = null, lastStop = 0;
@@ -155,9 +185,6 @@ export function drawWorld(cv, g) {
   for (let x = 0; x <= W; x += 24) ctx.lineTo(x, groundY(H, x - cx));
   ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath();
   ctx.fillStyle = ggrad; ctx.fill();
-  // v3 world disc: a pale lit band along the curve (the surface you walk
-  // on), then a shaded underside below it — the ring reads as a planet
-  // cross-section, not a hillside
   ctx.beginPath();
   for (let x = 0; x <= W; x += 24) { const y = groundY(H, x - cx) + 21; x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
   ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath();
@@ -166,13 +193,17 @@ export function drawWorld(cv, g) {
   for (let x = 0; x <= W; x += 24) { const y = groundY(H, x - cx); x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
   for (let x = W; x >= 0; x -= 24) ctx.lineTo(x, groundY(H, x - cx) + 21);
   ctx.closePath(); ctx.fillStyle = bgrad; ctx.fill();
-  // a lit rim along the curve and a soft shadow just under the band
+  if (g.weather === 'SNOW') {
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += 24) { const y = groundY(H, x - cx); x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+    for (let x = W; x >= 0; x -= 24) ctx.lineTo(x, groundY(H, x - cx) + 21);
+    ctx.closePath(); ctx.fillStyle = 'rgba(238,244,255,.42)'; ctx.fill();
+  }
   for (const [off, col] of [[0, 'rgba(255,255,255,.20)'], [23, 'rgba(0,0,0,.25)']]) {
     ctx.beginPath();
     for (let x = 0; x <= W; x += 24) { const y = groundY(H, x - cx) + off; x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
     ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
   }
-  // ground texture seeded by world position: grass tufts, stones, shore flowers
   for (let x = 4; x < W; x += 15) {
     const wp = mod(p.pos + (x - cx) / PX, RING), h1 = hash(Math.floor(wp * 1.7) * 1.93), y = groundY(H, x - cx);
     const b = biomeAt(wp);
@@ -189,8 +220,6 @@ export function drawWorld(cv, g) {
   }
   const sx = pos => cx + dist(pos, p.pos) * PX;
   const sy = pos => groundY(H, sx(pos) - cx);
-  // the night sector: a wall of dark whose leading edge is a living fog bank —
-  // piled cloud, hanging teeth, a wavy violet rim — and whose tail dissolves
   const edgeX = sx(g.edge), trailX = edgeX - NIGHT_WIDTH * PX;
   if (edgeX > -260 && trailX < W + 260) {
     const x0 = Math.max(0, trailX), x1 = Math.min(W, edgeX);
@@ -198,62 +227,45 @@ export function drawWorld(cv, g) {
       const sg = ctx.createLinearGradient(0, 0, 0, H);
       sg.addColorStop(0, `rgba(4,6,16,${0.55 + dark * 0.4})`); sg.addColorStop(1, `rgba(9,8,24,${0.45 + dark * 0.42})`);
       ctx.fillStyle = sg; ctx.fillRect(x0, 0, x1 - x0, H);
-      // stars shine inside the dark too — v3.1: brighter, so the sector
-      // reads as a star field arriving, not a grey wash
       ctx.fillStyle = 'rgba(235,240,255,.6)';
       for (let i = 0; i < 40; i++) { const x = (i * 211.7) % W, y = (i * 83.3) % (H * 0.5); if (x > x0 && x < x1) ctx.fillRect(x, y, i % 5 === 0 ? 2.4 : 1.6, i % 5 === 0 ? 2.4 : 1.6); }
     }
-    // the trailing edge fades out over 150 px instead of cutting off
     if (trailX > 0 && trailX < W + 160) {
       const tg = ctx.createLinearGradient(trailX - 150, 0, trailX, 0);
       tg.addColorStop(0, 'rgba(5,7,18,0)'); tg.addColorStop(1, `rgba(5,7,18,${0.5 + dark * 0.4})`);
       ctx.fillStyle = tg; ctx.fillRect(Math.max(0, trailX - 150), 0, Math.min(W, trailX) - Math.max(0, trailX - 150), H);
     }
     if (edgeX > -80 && edgeX < W + 80) {
-      // v3.1: a DEFINED dusk band on the day side of the rim — a warm
-      // sunset strip against the dark, cooling through violet into the day
       const gg = ctx.createLinearGradient(edgeX, 0, edgeX + 320, 0);
       gg.addColorStop(0, 'rgba(255,158,84,.22)'); gg.addColorStop(0.16, 'rgba(146,96,220,.17)');
       gg.addColorStop(0.52, 'rgba(70,50,130,.08)'); gg.addColorStop(1, 'rgba(70,50,130,0)');
       ctx.fillStyle = gg; ctx.fillRect(edgeX, 0, 320, H);
-      // the fog bank itself: overlapping dark breaths piled along the edge
       for (let y = -12; y < H + 24; y += 30) {
         const hh = hash(y * 0.37 + 5), fx = edgeX - 8 - hh * 36 + Math.sin(g.t * 0.6 + y * 0.045) * 5;
         ctx.fillStyle = 'rgba(9,7,22,.5)';
         ctx.beginPath(); ctx.arc(fx, y, 21 + hh * 21, 0, 7); ctx.fill();
       }
-      // teeth of dark hanging into the light at intervals down the rim
       ctx.fillStyle = 'rgba(9,7,22,.66)';
       for (let y = 30; y < H; y += 84) {
         const tl = 13 + hash(y * 1.7) * 17;
         ctx.beginPath(); ctx.moveTo(edgeX - 4, y); ctx.lineTo(edgeX + tl, y + 7); ctx.lineTo(edgeX - 4, y + 16); ctx.closePath(); ctx.fill();
       }
-      // the rim light, drawn as a slow wave rather than a ruled line
       ctx.strokeStyle = 'rgba(198,170,255,.85)'; ctx.lineWidth = 2.5; ctx.beginPath();
       for (let y = 0; y <= H; y += 22) { const rx = edgeX + Math.sin(y * 0.021 + g.t * 0.7) * 5; y === 0 ? ctx.moveTo(rx, y) : ctx.lineTo(rx, y); }
       ctx.stroke();
     }
-    // v3: a pale-gold dawn glow on the day side of the wall — the part of
-    // the world the night has not reached still holds the light
     if (g.inNight && edgeX > -260 && edgeX < W + 260) {
       const dg = ctx.createRadialGradient(edgeX + 210, H * 0.60, 10, edgeX + 210, H * 0.60, 330);
       dg.addColorStop(0, 'rgba(255,214,140,.20)'); dg.addColorStop(1, 'rgba(255,214,140,0)');
       ctx.fillStyle = dg; ctx.fillRect(Math.max(0, edgeX - 120), 0, W - Math.max(0, edgeX - 120), H);
     }
   }
-  // gather nodes
   for (const n of g.nodes) { if (n.left <= 0) continue; const x = sx(n.pos); if (x < -40 || x > W + 40) continue; drawNode(ctx, n, x, sy(n.pos), dark); }
-  // structures
   for (const s of g.structures) { const x = sx(s.pos); if (x < -60 || x > W + 60) continue; drawStructure(ctx, g, s, x, sy(s.pos)); }
   drawBeacon(ctx, g, sx(0), sy(0), dark);
-  // light: a warm pool pooled on the ground, then the glow itself, wide and hot
-  // (v3: damped in daylight — at full strength it blew out to a white blob
-  // over the bright ground in the day frame)
   const dayF = g.inNight ? 1 : 0.38;
   for (const L of lights(g)) {
     const x = sx(L.pos); if (x < -320 || x > W + 320) continue;
-    // v3.1: the ground pool has a hard heart and a defined edge — light
-    // you can see the border of, not a wash that fades to nothing
     const pr = L.r * PX * 1.02;
     ctx.save(); ctx.translate(x, sy(L.pos) + 4); ctx.scale(1, (11 + L.r * 0.32) / pr);
     const pg = ctx.createRadialGradient(0, 0, 2, 0, 0, pr);
@@ -278,12 +290,9 @@ export function drawWorld(cv, g) {
   ctx.restore();
   if (dark > 0.5 && !g.inNight) { /* dusk shade only */ }
   if (g.inNight) { ctx.fillStyle = 'rgba(2,3,10,.23)'; ctx.fillRect(0, 0, W, H); }
-  // creatures, then the player, then the lord above all
   const labelled = [];
   for (const c of g.creatures) { if (c.dead) continue; const x = sx(c.pos); if (x < -70 || x > W + 70) continue; drawCreature(ctx, g, c, x, sy(c.pos), dark); if (Math.abs(dist(c.pos, p.pos)) < 110) labelled.push(c); }
   drawPlayer(ctx, g, cx, groundY(H, 0), dark);
-  // labels: the lord always gets its nameplate, then the nearest creatures;
-  // boxes that would collide stack upward instead of covering each other
   labelled.sort((a, b) => Math.abs(dist(a.pos, p.pos)) - Math.abs(dist(b.pos, p.pos)));
   const labelList = [];
   const lordC = g.creatures.find(c => c.lid && !c.dead);
@@ -302,10 +311,9 @@ export function drawWorld(cv, g) {
     }
     drawLabel(ctx, g, c, x, sy(c.pos) + dy);
   }
-  // weather
   if (g.weather === 'RAIN') { ctx.strokeStyle = 'rgba(225,240,255,.8)'; ctx.lineWidth = 1.6; ctx.beginPath(); for (let i = 0; i < 160; i++) { const x = (i * 61 + g.t * 620) % (W + 60), y = (i * 89 + g.t * 900) % H; ctx.moveTo(x, y); ctx.lineTo(x - 9, y + 26); } ctx.stroke(); ctx.lineWidth = 1; }
   if (g.weather === 'ASHFALL') { ctx.fillStyle = 'rgba(200,190,180,.5)'; for (let i = 0; i < 46; i++) { const x = (i * 83 + Math.sin(g.t + i) * 22 + g.t * 14) % W, y = (i * 67 + g.t * 36) % H; ctx.fillRect(x, y, 3, 3); } }
-  // popups
+  if (g.weather === 'SNOW') { ctx.fillStyle = 'rgba(255,255,255,.88)'; for (let i = 0; i < 110; i++) { const x = (i * 67 + Math.sin(g.t * .8 + i * 1.93) * 24 + g.t * 9) % (W + 30), y = (i * 59 + g.t * (34 + (i % 4) * 9)) % H; ctx.beginPath(); ctx.arc(x, y, 1.5 + (i % 3) * .8, 0, 7); ctx.fill(); } }
   ctx.textAlign = 'center';
   for (const pp of g.popups) {
     const x = sx(pp.pos); if (x < -60 || x > W + 60) continue;
@@ -385,8 +393,6 @@ function drawBeacon(ctx, g, x, y, dark) {
   if (g.beaconLit) {
     ctx.fillStyle = '#ffd75e'; ctx.beginPath(); ctx.arc(0, -86, 5.5, 0, 7); ctx.fill();
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    // v3.1: a true shaft — a widening column of light standing on the lens,
-    // so a lit beacon reads from across the frame and in the thumbnail
     const sg = ctx.createLinearGradient(0, -86, 0, -300);
     sg.addColorStop(0, 'rgba(255,224,130,.34)'); sg.addColorStop(0.6, 'rgba(255,210,100,.12)'); sg.addColorStop(1, 'rgba(255,210,100,0)');
     ctx.fillStyle = sg; ctx.beginPath();
@@ -399,11 +405,6 @@ function drawBeacon(ctx, g, x, y, dark) {
   ctx.restore();
 }
 
-// ------------------------------------------------------------- the creatures
-// v3.1: every species is an articulated figure, not a blob with eyes —
-// jointed legs, a skull with the ears/horns/tusks/antlers that fit it, a
-// tail, a shaded core with a lit back, firelight rim near lights, glowing
-// night eyes. Hunters turn to face the keeper they are hunting.
 function glowEyes(ctx, x, y, dx, r) {
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   const gr = ctx.createRadialGradient(x, y, 0.5, x, y, r * 5.2);
@@ -417,8 +418,6 @@ function rimArc(ctx, x, y, rx, ry, a) {
   ctx.strokeStyle = `rgba(255,198,120,${a})`; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, Math.PI * 1.06, Math.PI * 1.94); ctx.stroke(); ctx.lineWidth = 1.7;
 }
-// compact shape helpers for the figure work: ellipse/circle, filled+stroked
-// or filled only, and a finisher for hand-built paths
 const ell = (ctx, x, y, rx, ry, col, rot = 0) => { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot, 0, 7); if (col !== undefined) ctx.fillStyle = col; fin(ctx); };
 const ellF = (ctx, x, y, rx, ry, col, rot = 0) => { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot, 0, 7); ctx.fillStyle = col; ctx.fill(); };
 const cir = (ctx, x, y, r, col) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); if (col !== undefined) ctx.fillStyle = col; fin(ctx); };
@@ -679,57 +678,36 @@ function figure(ctx, g, c, def, dark) {
       break; }
   }
 }
-// ------------------------------------------------------------- the lords
-// Each lord is drawn in its own ~100-unit-tall space, scaled to LORD_H on
-// screen — two and a half to three times the keeper — as a true dark
-// silhouette with articulated limbs and a rim of firelight (v3.1): a
-// stooped candle-eater reaching for flames under its own lure, a
-// stilt-legged drowner with a drooped head, a choir whose three singer
-// faces live inside its hood, and a massive unkindled bulk with long
-// arms and an unlit lantern.
 function drawLord(ctx, g, c) {
   const M = (x, y) => ctx.moveTo(x, y), L = (x, y) => ctx.lineTo(x, y), Q = (a, b, c, d, e, f) => ctx.quadraticCurveTo(a, b, c, d, e, f);
   const def = LORDS[c.lid], H = LORD_H[c.lid], U = H / 102, t = g.t;
   ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.beginPath(); ctx.ellipse(0, 2, H * 0.30, 5, 0, 0, 7); ctx.fill();
-  // v3: a cold halo behind the lord, and the body drawn darker and richer
-  // than its paint colour — a silhouette with lit features, not a pastel toy
   const halo = ctx.createRadialGradient(0, -H * 0.52, 8, 0, -H * 0.52, H * 0.78);
   halo.addColorStop(0, 'rgba(158,140,230,.17)'); halo.addColorStop(1, 'rgba(158,140,230,0)');
   ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, -H * 0.52, H * 0.78, 0, 7); ctx.fill();
   ctx.save(); ctx.filter = 'brightness(.6) saturate(1.3) contrast(1.1)'; ctx.scale(U, U); ctx.lineWidth = 2.6 / U; ctx.strokeStyle = '#14161c'; ctx.fillStyle = def.col;
-  // v3.1: rim light — re-stroke the figure's main path offset toward the
-  // brightest light, so a warm edge survives on the fire side of the dark
   const bright = brightestLight(g, c.pos);
   const rimD = bright ? (Math.sign(dist(bright.pos, c.pos)) || 1) : (Math.sign(dist(g.player.pos, c.pos)) || 1);
   const rimStroke = (w = 1.7) => { ctx.save(); ctx.translate(rimD * 1.15, -0.9); ctx.strokeStyle = 'rgba(255,198,120,.8)'; ctx.lineWidth = w / U; ctx.stroke(); ctx.restore(); };
   if (c.lid === 'candleeater') {
-    // v3.1: no longer a pillar — a STOOPED wax figure, back arched, head
-    // thrust forward and down, one long arm reaching for the flames it
-    // eats, a candle-flame lure burning on a stalk above its head
     ctx.strokeStyle = '#14161c'; ctx.lineCap = 'round'; ctx.lineWidth = 5.5 / U;
     ctx.beginPath(); M(-9, -12); L(-13, 0); M(5, -12); L(8, 0); ctx.stroke();
-    // the trailing arm, dragging behind the stoop
     limb(ctx, -12, -56, -21, -36, -17, -13, 4.6 / U, '#14161c');
     fingers(ctx, -17, -13, -1, 5, '#14161c', 1.9 / U);
-    // the stooped body: arched back, dripped hem, head low at the front
     ctx.fillStyle = def.col; ctx.lineWidth = 2.6 / U;
     ctx.beginPath(); M(-22, -4);
     for (let i = 0; i < 5; i++) { const dx = -22 + i * 8; Q(dx + 4, -11 - (i % 2) * 4, dx + 8, -4); }
     Q(20, -30, 21, -48); Q(21.5, -60, 15, -64);
     Q(6, -82, -6, -78); Q(-20, -72, -23, -44);
     Q(-24, -24, -22, -4); ctx.closePath(); fin(ctx); rimStroke(1.8);
-    // wax runs down the arched back
     ctx.strokeStyle = 'rgba(255,246,200,.5)'; ctx.lineWidth = 1.8 / U;
     for (const [wx, wy, wl] of [[-16, -62, 26], [-7, -70, 36], [3, -70, 22], [11, -62, 28]]) { ctx.beginPath(); M(wx, wy); Q(wx + 2, wy + wl / 2, wx, wy + wl); ctx.stroke(); }
-    // the long reaching arm, out toward the fire, fingers spread
     limb(ctx, 13, -58, 27, -42, 35, -17, 4.8 / U, '#14161c');
     fingers(ctx, 35, -17, 1, 5.5, '#14161c', 1.9 / U);
-    // the melted face, thrust forward: hollow eyes, an open mouth
     ctx.fillStyle = '#14161c';
     ctx.beginPath(); ctx.ellipse(11, -58, 2.6, 3.6, 0, 0, 7); ctx.ellipse(19.5, -56, 2.4, 3.3, 0, 0, 7); ctx.fill();
     ctx.beginPath(); ctx.ellipse(15, -47, 3.4, 4.8, 0, 0, 7); ctx.fill();
     ctx.fillStyle = 'rgba(255,140,50,.9)'; ctx.beginPath(); ctx.ellipse(15, -47, 1.5, 2.3, 0, 0, 7); ctx.fill();
-    // the lure: a wax stalk curling from the crown, its flame at the tip
     ctx.strokeStyle = '#14161c'; ctx.lineWidth = 2.4 / U;
     ctx.beginPath(); M(6, -76); Q(16, -90, 28, -88); ctx.stroke();
     cir(ctx, 28, -88, 3, def.col);
@@ -741,7 +719,6 @@ function drawLord(ctx, g, c) {
     ctx.fillStyle = '#fff6d8'; ctx.beginPath(); ctx.ellipse(28, -85.5, 1.4, 2.4, 0, 0, 7); ctx.fill();
     ctx.lineWidth = 2.6 / U;
   } else if (c.lid === 'talldrowner') {
-    // stilt legs under a long drowned coat, arms hanging past the knees
     ctx.lineCap = 'round'; ctx.lineWidth = 3.6 / U;
     ctx.beginPath(); M(-6, 0); L(-7.5, -22); L(-4.5, -44); M(6, 0); L(7.5, -22); L(4.5, -44); ctx.stroke();
     ctx.lineWidth = 2.2 / U;
@@ -761,11 +738,8 @@ function drawLord(ctx, g, c) {
     fingers(ctx, -12.5, -29, -1, 5.5, '#14161c', 1.7 / U);
     fingers(ctx, 12.5, -29, 1, 5.5, '#14161c', 1.7 / U);
     ctx.lineWidth = 2.6 / U;
-    // the drowned bell, carried low in the right hand
     ctx.fillStyle = '#d9a441'; ctx.beginPath();
     M(8.5, -24); Q(12.5, -30, 16.5, -24); L(17.5, -19); L(7.5, -19); ctx.closePath(); fin(ctx);
-    // hooded head, DROOPED forward on the neck — the pale face hangs
-    // chin-down, hair falling in long strands past it (v3.1)
     ctx.fillStyle = def.col; ctx.beginPath();
     M(-8, -84); Q(-9, -100, 0, -101); Q(9, -100, 8, -84); Q(0, -88, -8, -84); ctx.closePath(); fin(ctx);
     ell(ctx, 1.4, -89.5, 4.6, 5.6, '#e6f2ee', 0.3);
@@ -773,7 +747,6 @@ function drawLord(ctx, g, c) {
     ctx.strokeStyle = 'rgba(20,26,32,.8)'; ctx.lineWidth = 1.5 / U;
     for (const hx of [-3.6, -1, 1.8, 4.2]) { ctx.beginPath(); M(hx, -96.5); Q(hx + 1.2, -88, hx + 0.6, -79.5); ctx.stroke(); }
   } else if (c.lid === 'hollowchoir') {
-    // a bell of a robe, a ribbed singing hollow in the chest, three open mouths
     ctx.fillStyle = dk(def.col, 0.3); // v3.1: a darker robe — nearer a silhouette
     ctx.beginPath(); M(-31, 0); Q(-28, -46, -14, -79); Q(-7, -88, 0, -88);
     Q(7, -88, 14, -79); Q(28, -46, 31, 0);
@@ -782,15 +755,11 @@ function drawLord(ctx, g, c) {
     ctx.fillStyle = 'rgba(255,170,90,.5)'; ctx.beginPath(); ctx.ellipse(0, -50, 5.5, 8.5, 0, 0, 7); ctx.fill();
     ctx.strokeStyle = 'rgba(235,225,255,.55)'; ctx.lineWidth = 1.6 / U;
     for (const ry of [-60, -52, -44]) { ctx.beginPath(); M(-11, ry); Q(0, ry + 4, 11, ry); ctx.stroke(); }
-    // v3.1: the arms are jointed and raised to sing, and the three singer
-    // faces live INSIDE one great hood's shadow — pale faces in the dark
-    // of the cowl, mouths open — not perched on top of the robe
     limb(ctx, -18, -58, -28, -71, -30, -87, 4.4 / U, '#14161c');
     limb(ctx, 18, -58, 28, -71, 30, -87, 4.4 / U, '#14161c');
     fingers(ctx, -30, -87, -1, 5, '#14161c', 1.8 / U);
     fingers(ctx, 30, -87, 1, 5, '#14161c', 1.8 / U);
     ctx.lineWidth = 2.6 / U;
-    // the hood: a robe-coloured cowl ring around a pool of shadow
     ell(ctx, 0, -82, 16.5, 13.5, dk(def.col, 0.3)); rimStroke(1.6);
     ellF(ctx, 0, -82, 13.2, 10.6, '#07040f');
     const head = (hx, hy, r) => {
@@ -799,7 +768,6 @@ function drawLord(ctx, g, c) {
       ctx.beginPath(); ctx.arc(hx - r * 0.36, hy - r * 0.3, r * 0.14, 0, 7); ctx.arc(hx + r * 0.36, hy - r * 0.3, r * 0.14, 0, 7); ctx.fill();
     };
     head(-8.6, -78.5, 3.7); head(8.6, -78.5, 3.7); head(0, -84.5, 4.9);
-    // motes of song drifting up from the choir
     ctx.fillStyle = 'rgba(235,220,255,.85)';
     for (let i = 0; i < 6; i++) {
       const rise = (t * 9 + i * 13) % 34;
@@ -808,28 +776,22 @@ function drawLord(ctx, g, c) {
     }
     ctx.globalAlpha = 1;
   } else { // the unkindled — v3.1: not a spire, a MASS. A huge dark bulk
-    // with long arms hanging to the ground, a small head sunk between its
-    // shoulders, ember only in its cracks, and the unlit lantern in hand.
     limb(ctx, -22, -62, -33, -36, -29, -6, 6.5 / U, '#1b1820');
     limb(ctx, 22, -62, 34, -42, 31, -28, 6.5 / U, '#1b1820');
     fingers(ctx, -29, -6, -1, 6, '#1b1820', 2.2 / U);
-    // the bulk itself
     ctx.fillStyle = '#37324a'; ctx.lineWidth = 2.6 / U; ctx.strokeStyle = '#14161c';
     ctx.beginPath(); M(-30, 0);
     Q(-33, -40, -26, -68); Q(-18, -84, 0, -88);
     Q(18, -84, 26, -68); Q(33, -40, 30, 0);
     Q(0, -5, -30, 0); ctx.closePath(); fin(ctx); rimStroke(2.2);
     ctx.strokeStyle = 'rgba(160,150,200,.4)'; ctx.lineWidth = 1.2; ctx.stroke(); // a cool moonlit edge, so the bulk always parts from the sky
-    // weight: a darker fall at the base, a cold sheen across the shoulders
     ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.beginPath(); ctx.ellipse(0, -16, 25, 17, 0, 0, 7); ctx.fill();
     ctx.strokeStyle = 'rgba(190,200,225,.28)'; ctx.lineWidth = 2 / U;
     ctx.beginPath(); ctx.ellipse(0, -52, 24, 33, 0, Math.PI * 1.18, Math.PI * 1.55); ctx.stroke();
-    // shard spikes still jut from its shoulders — what is left of the spire
     ctx.fillStyle = '#332e3d';
     for (const [sx2, sy2, sw, sh] of [[-21, -76, 7, 15], [-4, -86, 6, 12], [17, -78, 7, 16]]) {
       ctx.beginPath(); M(sx2 - sw / 2, sy2); L(sx2, sy2 - sh); L(sx2 + sw / 2, sy2); ctx.closePath(); fin(ctx);
     }
-    // the small sunk head: a dark face, ember cracks for eyes
     ell(ctx, 3, -74, 6.5, 7.5, '#0b0910');
     ctx.strokeStyle = 'rgba(255,110,40,.95)'; ctx.lineWidth = 2.6 / U;
     ctx.beginPath(); M(0.4, -76); L(2.4, -75.4); M(4.6, -75.4); L(6.6, -76); ctx.stroke();
@@ -838,14 +800,11 @@ function drawLord(ctx, g, c) {
     for (const ex of [1.4, 5.6]) { ctx.beginPath(); ctx.arc(ex, -75.7, 3.2, 0, 7); ctx.fill(); }
     ctx.fillStyle = '#ffab4a';
     for (const ex of [1.4, 5.6]) { ctx.beginPath(); ctx.arc(ex, -75.7, 1.6, 0, 7); ctx.fill(); }
-    // the unlit heart: ember shows only in its cracks, and the cracks spread
     ell(ctx, 0, -46, 9, 12, '#241a12');
     ctx.strokeStyle = 'rgba(255,110,40,.95)'; ctx.lineWidth = 2.2 / U;
     ctx.beginPath(); M(-3, -54); L(-1, -48); L(-3.5, -42); L(-1, -37); M(-1, -48); L(3.5, -45); L(5, -50); ctx.stroke();
     ctx.beginPath(); M(-6, -40); L(-13, -34); L(-18, -36); M(6, -38); L(12, -30); L(11, -22); M(0, -34); L(1.5, -24); ctx.stroke();
     ctx.lineWidth = 2.6 / U;
-    // the unlit lantern, hanging from the raised hand — glass, cage, and a
-    // wick that has never burned
     ctx.strokeStyle = 'rgba(216,164,65,.85)'; ctx.lineWidth = 2 / U;
     ctx.beginPath(); M(31, -28); L(31, -21); ctx.stroke();
     ctx.fillStyle = 'rgba(160,180,200,.13)'; ctx.fillRect(25.5, -21, 11, 14);
@@ -861,7 +820,6 @@ function drawCreature(ctx, g, c, x, y, dark) {
   if (c.lid) { drawLord(ctx, g, c); ctx.restore(); return; }
   const def = CREATURE[c.cid];
   ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(0, 2, def.size * 1.5, 3.4, 0, 0, 7); ctx.fill();
-  // v3.1: hunters turn to face the keeper they are hunting
   const face = (def.when === 'night' || def.dmg > 0) ? (Math.sign(dist(g.player.pos, c.pos)) || 1) : 1;
   ctx.scale(1.75 * face, 1.75);
   if (def.id === 'gull' || def.id === 'bat' || def.id === 'ashmoth') ctx.translate(0, -46 - Math.sin(g.t * 2 + c.wob) * 6);
@@ -881,25 +839,18 @@ function drawPlayer(ctx, g, x, y, dark) {
   ctx.scale(p.face * 2.55, 2.55);
   ctx.lineWidth = 2.2; ctx.strokeStyle = '#14161c'; ctx.lineJoin = 'round';
   const step = p.move !== 0 ? Math.sin(g.t * (p.run ? 13 : 8)) * 6 : 0;
-  // v3.1: the keeper is a figure, not a peg — jointed legs with boots, a
-  // shaded coat with a pack on his back, arms that swing against the
-  // stride, and a face with a lit side and a shadow side
   let rimA = 0;
   for (const L of lights(g)) { const d = Math.abs(dist(L.pos, p.pos)); if (d < L.r + 5) rimA = Math.max(rimA, (1 - d / (L.r + 5)) * (0.3 + dark * 0.6)); }
-  // legs: thigh and shin, striding against each other, boot at the foot
   ctx.strokeStyle = '#2c3444'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
   for (const [hx, f] of [[-2.5, 1], [2.5, -1]]) {
     const kx = hx + step * 0.9 * f, fx = hx + step * 1.7 * f;
     ctx.beginPath(); ctx.moveTo(hx, -17); ctx.lineTo(kx, -8.5); ctx.lineTo(fx, -1.5); ctx.stroke();
     ctx.fillStyle = '#1c1410'; ctx.fillRect(fx - 1, -2.6, 4.6, 2.4);
   }
-  // the pack on his back, with its strap
   ctx.fillStyle = '#7a5a30'; ctx.beginPath(); ctx.roundRect(-12.5, -40, 6.5, 15, 2); fin(ctx);
   ctx.strokeStyle = '#5d4423'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(-12.5, -33); ctx.lineTo(-6, -33); ctx.stroke();
-  // rear arm, swinging against the stride
   limb(ctx, -7, -41, -10.5, -31, -8.5 - step * 0.8, -21, 3.1, dk('#e07b2e', 0.42));
   ctx.fillStyle = '#f2c894'; ctx.beginPath(); ctx.arc(-8.5 - step * 0.8, -20, 2.1, 0, 7); ctx.fill();
-  // the coat: orange, darker down the back, a belt, a split skirt
   ctx.fillStyle = '#e07b2e'; ctx.beginPath();
   ctx.moveTo(-9, -44); ctx.lineTo(9, -44); ctx.lineTo(7, -15); ctx.lineTo(2.5, -15); ctx.lineTo(0.5, -21);
   ctx.lineTo(-1.5, -15); ctx.lineTo(-7, -15); ctx.closePath(); fin(ctx);
@@ -911,7 +862,6 @@ function drawPlayer(ctx, g, x, y, dark) {
     ctx.strokeStyle = `rgba(255,198,120,${rimA})`; ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.moveTo(9, -44); ctx.lineTo(7, -15); ctx.stroke(); ctx.lineWidth = 2.2; ctx.strokeStyle = '#14161c';
   }
-  // front arm: raised mid-swing, or hanging at the ready with the tool
   if (p.swingT > 0.2) {
     limb(ctx, 7, -41, 13.5, -36, 15, -46, 3.1, '#e07b2e');
     ctx.fillStyle = '#f2c894'; ctx.beginPath(); ctx.arc(15, -46.5, 2.1, 0, 7); ctx.fill();
@@ -919,7 +869,6 @@ function drawPlayer(ctx, g, x, y, dark) {
     limb(ctx, 7, -41, 11, -31, 12.5, -22.5, 3.1, '#e07b2e');
     ctx.fillStyle = '#f2c894'; ctx.beginPath(); ctx.arc(12.5, -21.5, 2.1, 0, 7); ctx.fill();
   }
-  // head: a shaded face under the cap, one eye, the cap's brim forward
   ctx.fillStyle = '#f2c894'; ctx.beginPath(); ctx.arc(1, -52, 8, 0, 7); fin(ctx);
   ctx.fillStyle = 'rgba(146,84,32,.38)'; ctx.beginPath(); ctx.ellipse(-2.6, -51, 4.6, 7.4, 0.25, 0, 7); ctx.fill();
   ctx.fillStyle = '#10131a'; ctx.beginPath(); ctx.arc(4.2, -52, 1.8, 0, 7); ctx.fill();
@@ -955,39 +904,31 @@ function drawLabel(ctx, g, c, x, y) {
   ctx.font = '700 10.5px "Segoe UI"'; ctx.fillStyle = '#9fe8da'; ctx.fillText(line2, x, ly + 29);
 }
 
-// ------------------------------------------------------------- dials
 function drawDialBase(ctx, g, cx, cy, R, big) {
   ctx.save(); ctx.translate(cx, cy);
   ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.fillStyle = '#0d1526'; ctx.fill();
   const th = pos => -Math.PI / 2 + dist(pos, g.player.pos) / RING * Math.PI * 2;
-  // v3: the disc is a MAP — eight saturated biome wedges tile the whole
-  // circle (his run dial reads as a world, not a gauge)
   ctx.save(); ctx.beginPath(); ctx.arc(0, 0, R - 2, 0, 7); ctx.clip();
   for (let i = 0; i < 8; i++) {
     const a0 = -Math.PI / 2 + mod(i * 150 - g.player.pos, RING) / RING * Math.PI * 2, span = 150 / RING * Math.PI * 2;
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, a0, a0 + span + 0.01); ctx.closePath();
     ctx.globalAlpha = .88; ctx.fillStyle = biomeAt(i * 150 + 75).ground; ctx.fill(); ctx.globalAlpha = 1;
   }
-  // the dark sector over the wedges: slate, not purple
   ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, th(g.edge), th(mod(g.edge - NIGHT_WIDTH, RING)), true); ctx.closePath();
   ctx.fillStyle = 'rgba(24,34,48,.84)'; ctx.fill();
-  // a dashed orbit ring inside the rim
   ctx.beginPath(); ctx.arc(0, 0, R - (big ? 16 : 8), 0, 7); ctx.setLineDash([3, 6]); ctx.strokeStyle = 'rgba(244,232,196,.45)'; ctx.lineWidth = 1.4; ctx.stroke(); ctx.setLineDash([]);
   ctx.restore();
   ctx.lineWidth = 2; ctx.strokeStyle = '#d9a441'; ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.stroke();
-  // creature faces on the rim at each biome's heart
   for (let i = 0; i < 8; i++) {
     const a = th(i * 150 + 75), fx = Math.cos(a) * (R - (big ? 9 : 5)), fy = Math.sin(a) * (R - (big ? 9 : 5)), fr = big ? 7.5 : 4.6;
     ctx.fillStyle = '#101725'; ctx.beginPath(); ctx.arc(fx, fy, fr, 0, 7); ctx.fill();
     ctx.strokeStyle = 'rgba(240,230,200,.5)'; ctx.lineWidth = 1; ctx.stroke();
     ctx.fillStyle = '#7fe3d0'; ctx.beginPath(); ctx.arc(fx - fr * 0.34, fy - fr * 0.1, big ? 1.5 : 1, 0, 7); ctx.arc(fx + fr * 0.34, fy - fr * 0.1, big ? 1.5 : 1, 0, 7); ctx.fill();
   }
-  // sun on the day side, moon in the dark
   const sa = th(mod(g.edge + NIGHT_WIDTH + (RING - NIGHT_WIDTH) / 2, RING));
   ctx.fillStyle = '#ffd75e'; ctx.beginPath(); ctx.arc(Math.cos(sa) * (R * 0.62), Math.sin(sa) * (R * 0.62), big ? 13 : 8, 0, 7); ctx.fill();
   const ma = th(mod(g.edge - NIGHT_WIDTH / 2, RING));
   ctx.fillStyle = '#e8ecf2'; ctx.beginPath(); ctx.arc(Math.cos(ma) * (R * 0.62), Math.sin(ma) * (R * 0.62), big ? 10 : 6, 0, 7); ctx.fill();
-  // camp marker at the beacon: a small gold tent on the rim
   const ba = th(0), bx = Math.cos(ba) * (R - (big ? 21 : 11)), by = Math.sin(ba) * (R - (big ? 21 : 11));
   ctx.fillStyle = '#ffd75e'; ctx.beginPath(); ctx.moveTo(bx - 6, by + 5); ctx.lineTo(bx, by - 6); ctx.lineTo(bx + 6, by + 5); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(0, -R - 2); ctx.lineTo(-6, -R + 9); ctx.lineTo(6, -R + 9); ctx.closePath(); ctx.fill();
@@ -997,7 +938,6 @@ export function drawDial(g) { const cv = $('dial'); if (cv) drawDialBase(cv.getC
 export function drawRingDial(g) {
   const cv = $('ringDial'); if (!cv) return; const ctx = cv.getContext('2d');
   ctx.clearRect(0, 0, 430, 430); drawDialBase(ctx, g, 215, 215, 198, true);
-  // biome names ride INSIDE their wedges, white with a dark shadow (v3)
   ctx.font = '15px Anton'; ctx.textAlign = 'center';
   ctx.shadowColor = 'rgba(5,8,16,.9)'; ctx.shadowBlur = 5;
   for (let i = 0; i < 8; i++) {
@@ -1011,14 +951,12 @@ export function drawRingDial(g) {
   ctx.font = '800 14px "Segoe UI"'; const w = ctx.measureText(label).width + 20;
   ctx.beginPath(); ctx.roundRect(215 - w / 2, 200, w, 28, 7); fin(ctx);
   ctx.fillStyle = '#fff'; ctx.fillText(label, 215, 219);
-  // a YOU pill riding the dial at the camp, the way his map marks it
   const ba = -Math.PI / 2 + dist(0, g.player.pos) / RING * Math.PI * 2, ux = 215 + Math.cos(ba) * 158, uy = 215 + Math.sin(ba) * 158;
   ctx.fillStyle = '#0d1526'; ctx.strokeStyle = '#ffd75e'; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.roundRect(ux - 21, uy - 11, 42, 22, 6); fin(ctx);
   ctx.fillStyle = '#fff'; ctx.font = '12px Anton'; ctx.fillText('YOU', ux, uy + 4);
 }
 
-// ------------------------------------------------------------- HUD
 let lastPack = '';
 export function updateHUD(g) {
   const p = g.player;
@@ -1027,7 +965,6 @@ export function updateHUD(g) {
   $('stWarmth').textContent = Math.ceil(p.warmth); $('stWarmthF').style.width = Math.max(0, p.warmth) + '%';
   $('noteHunger').textContent = p.run && p.move !== 0 ? 'RUNNING ×3.5' : 'FOOD FOR ' + fmt(p.hunger / 0.15);
   $('noteWarmth').textContent = g.inNight ? (lights(g).some(L => Math.abs(dist(L.pos, p.pos)) < L.r) ? 'BY A LIGHT' : 'IN THE DARK') : '';
-  // banner
   const gap = nightGap(g), near = beaconNext(g);
   let title, sub;
   if (g.inNight) {
@@ -1047,23 +984,19 @@ export function updateHUD(g) {
   const feed = $('bnFeed');
   const fire = g.structures.filter(s => RECIPE[s.id].fx.fuel && Math.abs(dist(s.pos, p.pos)) < 42).sort((a, b) => Math.abs(dist(a.pos, p.pos)) - Math.abs(dist(b.pos, p.pos)))[0];
   if (fire) { feed.style.display = 'block'; feed.textContent = `FIRE OUT IN ${Math.ceil(fire.fuel)} S · FEED 2 WOOD = +60 S · ${g.inv.wood || 0} WOOD LEFT`; } else feed.style.display = 'none';
-  // dial text
   $('dialDay').textContent = g.inNight ? `NIGHT ${g.nightNum} OF 12` : `DAY ${g.day}`;
   $('dialSub').textContent = g.inNight ? (g.lord ? LORDS[g.lord.lid].name + '’S NIGHT' : 'HOLD A LIGHT') : `NIGHT ${Math.min(12, g.nightNum + 1)} COMES IN ${fmt(gap / nightSpeed(g))}`;
   drawDial(g);
-  // beacon panel
   $('bcStage').textContent = g.beaconLit ? 'BEACON: LIT — IT BURNS' : `BEACON: STAGE ${g.beacon} OF 5`;
   $('bcNext').textContent = near ? 'NEXT: ' + near.name : 'THE LIGHT HOLDS';
   $('bcCosts').innerHTML = near ? Object.entries(near.cost).map(([m, n]) => {
     const have = g.inv[m] || 0;
     return `<div class="costline"><span class="chip" style="background:${MATERIALS[m][2]}">${MATERIALS[m][1]}</span> ${MATERIALS[m][0]} <span class="have" style="color:${have >= n ? '#57d977' : '#ff7a5e'}">HAVE ${have} / ${n}</span></div>`;
   }).join('') : '<div class="costline">THE PACKET BOAT CAN SEE YOU NOW</div>';
-  // night bar
   $('nbTitle').textContent = `NIGHT ${Math.max(1, g.nightNum + (g.inNight ? 0 : 1))} OF 12:`;
   $('nbPips').innerHTML = NIGHTS.map((n, i) => `<span class="pip${i < g.stats.nights ? ' held' : ''}${n.lord ? ' lord' : ''}${g.inNight && i === g.nightNum - 1 ? ' now' : ''}"></span>`).join('');
   $('nbNext').textContent = near ? `> ${MATERIALS[Object.keys(near.cost)[0]][0]}: RAISE THE ${near.name}` : '> THE BEACON BURNS';
   $('nbManifest').textContent = MANIFEST();
-  // pack
   const hb = hotbar(g);
   const key = hb.join(',') + '|' + hb.map(id => g.inv[id] || (g.owned[id] ? 1 : 0)).join(',') + '|' + g.sel;
   if (key !== lastPack) {
@@ -1072,12 +1005,11 @@ export function updateHUD(g) {
       const id = hb[i];
       if (!id) return `<div class="slot"><span class="k">${i + 1}</span></div>`;
       const r = RECIPE[id], cnt = r.kind === 'tool' ? '' : (g.inv[id] || 0);
-      return `<div class="slot${i === g.sel ? ' sel' : ''}"><span class="k">${i + 1}</span><span class="ic"><span class="chip" style="background:#d9a441">${id.slice(0, 2).toUpperCase()}</span></span><div class="nm">${r.name}</div><span class="ct">${cnt}</span></div>`;
+      return `<div class="slot${i === g.sel ? ' sel' : ''}"><span class="k">${i + 1}</span><span class="ic">${iconImg(id)}</span><div class="nm">${r.name}</div><span class="ct">${cnt}</span></div>`;
     }).join('');
   }
   const selId = hb[g.sel % Math.max(1, hb.length)];
   $('ihName').textContent = selId ? RECIPE[selId].name : 'BARE HANDS';
-  // lord telegraph
   const lp = $('lordP');
   if (g.lord && g.inNight) {
     lp.style.display = 'block';
@@ -1091,7 +1023,6 @@ export function updateHUD(g) {
     const spec = NIGHTS[g.nightNum - 1];
     $('lpFoot').textContent = `TONIGHT: ${def.name}, ${spec ? spec.hunters : 0} HUNTERS. ANSWER: ${def.answer}. KEEPSAKE: ${def.keepsake}`;
   } else lp.style.display = 'none';
-  // toast
   const m = $('msg');
   if (g.msgT > 0 && g.screen === 'play') { m.style.display = 'block'; m.textContent = g.msg; } else m.style.display = 'none';
 }
