@@ -48,6 +48,7 @@ export function iconImg(id) {
   if (!_ic[id]) {
     const cv = document.createElement('canvas'); cv.width = cv.height = 48;
     const x = cv.getContext('2d'); x.scale(2, 2); x.lineJoin = x.lineCap = 'round';
+    if ('sling|snare|mothlamp|saltpack|iron|charcoal'.includes(id)) { x.beginPath(); x.arc(12, 12, 11, 0, 7); x.fillStyle = '#efe9dc'; x.fill(); } // pale medallion
     for (const op of (ICONS[id] || '').split(';')) {
       if (!op) continue;
       const n = op.slice(2).split(',').map(Number), col = IPAL[op[1]] || '#fff', sh = op[0];
@@ -144,15 +145,22 @@ export function drawWorld(cv, g) {
       pts.push([x, y, mod(p.pos + (x - cx) / PX * par, RING)]); ctx.lineTo(x, y);
     }
     ctx.lineTo(W + 40, H); ctx.closePath();
-    ctx.globalAlpha = alpha * (g.inNight ? 1 : 0.66);
+    ctx.globalAlpha = alpha * (g.inNight ? 1 : 0.72);
     ctx.fillStyle = g.inNight ? (par < 0.5 ? '#0e1830' : '#16223c') : biomeAt(mod(p.pos + 320 * par, RING)).ground;
     ctx.fill(); ctx.globalAlpha = 1;
-    const propA = g.inNight ? '.55' : '.32';
+    const propA = g.inNight ? '.55' : '.42';
     ctx.fillStyle = `rgba(8,12,22,${propA})`; ctx.strokeStyle = `rgba(8,12,22,${propA})`;
     for (const [x, y, wp] of pts) {
       const anchor = Math.floor(wp / 47);
       if (hash(anchor * 3.1 + par * 10) > 0.5 || Math.abs(wp - (anchor * 47 + 23.5)) > 13) continue;
       const kind = hash(anchor * 7.3), hgt = (15 + hash(anchor * 5.9) * 11) * (par < 0.5 ? 0.8 : 1.3);
+      if (par < 0.5 && hash(anchor * 9.7) < 0.16) { // distant ruin: two broken towers
+        const rh = hgt * 3.4;
+        ctx.beginPath();
+        ctx.moveTo(x - 14, y + 3); ctx.lineTo(x - 12, y - rh); ctx.lineTo(x - 7, y - rh * 0.8); ctx.lineTo(x - 5, y - rh * 0.94); ctx.lineTo(x - 3, y + 3);
+        ctx.moveTo(x + 4, y + 3); ctx.lineTo(x + 6, y - rh * 0.62); ctx.lineTo(x + 10, y - rh * 0.74); ctx.lineTo(x + 13, y + 3);
+        ctx.closePath(); ctx.fill(); continue;
+      }
       if (kind < 0.42) { // a dead tree
         ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(x, y + 2); ctx.lineTo(x + 2, y - hgt);
         ctx.moveTo(x + 2, y - hgt * 0.7); ctx.lineTo(x - hgt * 0.34, y - hgt * 0.94);
@@ -204,18 +212,33 @@ export function drawWorld(cv, g) {
     for (let x = 0; x <= W; x += 24) { const y = groundY(H, x - cx) + off; x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
     ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
   }
-  for (let x = 4; x < W; x += 15) {
-    const wp = mod(p.pos + (x - cx) / PX, RING), h1 = hash(Math.floor(wp * 1.7) * 1.93), y = groundY(H, x - cx);
-    const b = biomeAt(wp);
-    if (h1 < 0.30) {
+  for (let x = 4; x < W; x += 13) {
+    const wp = mod(p.pos + (x - cx) / PX, RING), cell = Math.floor(wp * 1.7), h1 = hash(cell * 1.93), y = groundY(H, x - cx);
+    const b = biomeAt(wp), v = h1 * (Math.abs(dist(wp, 0)) < 100 ? 0.5 : 1);
+    if (v < 0.24) {
       ctx.strokeStyle = b.dark; ctx.globalAlpha = 0.85; ctx.lineWidth = 1.6; ctx.beginPath();
       for (let k = -1; k <= 1; k++) { ctx.moveTo(x + k * 2.4, y + 4); ctx.lineTo(x + k * 3.6, y - 3 - h1 * 14); }
       ctx.stroke(); ctx.globalAlpha = 1;
-    } else if (h1 < 0.40) {
-      ctx.fillStyle = 'rgba(20,22,28,.35)'; ctx.beginPath(); ctx.ellipse(x, y + 6, 3.4, 2, 0, 0, 7); ctx.fill();
-    } else if (h1 < 0.46) {
+    } else if (v < 0.32) {
+      ctx.fillStyle = 'rgba(20,22,28,.35)'; ctx.beginPath(); ctx.ellipse(x, y + 6, 2.6 + h1 * 3, 2, 0, 0, 7); ctx.fill();
+    } else if (v < 0.37) {
       ctx.fillStyle = (b.name === 'PALMREACH' || b.name === 'MOSSMERE') ? '#e88ab0' : '#e8e2d2';
       ctx.fillRect(x, y + 2, 2.4, 2.4); ctx.fillRect(x + 4, y + 4, 2, 2);
+    } else if (v < 0.47) {
+      const k = hash(cell * 4.31);
+      if (k < 0.3 && /ASHFEN|MOSSMERE|THORNWOOD/.test(b.name)) { // mushroom ring
+        ctx.fillStyle = '#e8e2d2'; ctx.fillRect(x - 0.8, y - 2, 1.6, 3.6); ctx.fillRect(x + 3.6, y - 1, 1.2, 2.6);
+        ctx.fillStyle = '#c14b4b'; ctx.beginPath(); ctx.ellipse(x, y - 2.4, 3.8, 2.3, 0, 3.2, 6.3); ctx.ellipse(x + 4.2, y - 1.6, 2.5, 1.6, 0, 3.2, 6.3); ctx.fill();
+      } else if (k < 0.55 && /BRIMSTONE|WRECKSHORE|POINT/.test(b.name)) { // old bones
+        ctx.strokeStyle = ctx.fillStyle = 'rgba(239,233,220,.8)'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(x, y + 1.5, 4.6, 3.4, 6.1); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x - 3.6, y - 1.2, 1.5, 0, 7); ctx.arc(x + 3.8, y - 0.4, 1.3, 0, 7); ctx.fill();
+      } else if (k < 0.82) { // ruin shard
+        ctx.fillStyle = 'rgba(24,28,38,.7)'; ctx.beginPath(); ctx.moveTo(x - 4.2, y + 3); ctx.lineTo(x - 1, y - 6 - h1 * 7); ctx.lineTo(x + 3.8, y + 3); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(232,226,210,.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - 1, y - 4); ctx.lineTo(x + 0.6, y + 2); ctx.stroke();
+      } else if (Math.abs(dist(wp, 0)) < 110) { // waymark post
+        ctx.fillStyle = '#6b4a26'; ctx.fillRect(x - 1, y - 7, 2, 9.4);
+        ctx.fillStyle = '#a8793c'; ctx.fillRect(x - 4.6, y - 7.6, 8.8, 3.1);
+      }
     }
   }
   const sx = pos => cx + dist(pos, p.pos) * PX;
@@ -441,17 +464,20 @@ function figure(ctx, g, c, def, dark) {
   };
   const eyeD = (x, y, r) => { ctx.fillStyle = '#10131a'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
   switch (def.id) {
-    case 'crab': {
-      ctx.strokeStyle = deep; ctx.lineWidth = 1.8; ctx.lineCap = 'round'; ctx.beginPath();
-      for (const f of [-1, 1]) for (let i = 0; i < 3; i++) { const lx = f * s * (0.35 + i * 0.28); M(lx, -s * 0.28); L(lx + f * s * 0.3, -s * 0.12); L(lx + f * s * 0.42, 0); }
+    case 'crab': { // v3.3: claws raised and open, eyes on tall stalks
+      ctx.strokeStyle = deep; ctx.lineWidth = 1.9; ctx.lineCap = 'round'; ctx.beginPath();
+      for (const f of [-1, 1]) for (let i = 0; i < 3; i++) { const lx = f * s * (0.3 + i * 0.3); M(lx, -s * 0.22); L(lx + f * s * 0.34, -s * 0.08); L(lx + f * s * 0.52, 0); }
       ctx.stroke();
-      cir(ctx, s * 1.02, -s * 0.78, s * 0.4, core);
-      ctx.fillStyle = dk(col, 0.55); ctx.beginPath(); M(s * 1.02, -s * 0.78); L(s * 1.44, -s * 0.98); L(s * 1.38, -s * 0.6); ctx.closePath(); ctx.fill();
-      cir(ctx, -s * 0.92, -s * 0.62, s * 0.27, core);
-      ell(ctx, 0, -s * 0.42, s * 1.02, s * 0.52, core);
-      ellF(ctx, 0, -s * 0.52, s * 0.8, s * 0.36, lite);
-      ctx.strokeStyle = deep; ctx.beginPath(); M(s * 0.55, -s * 0.8); L(s * 0.66, -s * 1.12); M(s * 0.8, -s * 0.78); L(s * 0.95, -s * 1.08); ctx.stroke();
-      eyeD(s * 0.68, -s * 1.16, s * 0.09); eyeD(s * 0.97, -s * 1.12, s * 0.09);
+      for (const f of [-1, 1]) {
+        cir(ctx, f * s * 1.08, -s * 1.02, s * 0.46, core);
+        ctx.fillStyle = deep; ctx.beginPath(); M(f * s * 1.08, -s * 1.5); L(f * s * 1.4, -s * 1.08); L(f * s * 0.76, -s * 1.08); ctx.closePath(); ctx.fill();
+        ellF(ctx, f * s * 0.96, -s * 1.14, s * 0.2, s * 0.13, lite, f * 0.5);
+      }
+      ell(ctx, 0, -s * 0.4, s * 1.14, s * 0.56, core);
+      ellF(ctx, 0, -s * 0.54, s * 0.88, s * 0.37, lite);
+      ctx.strokeStyle = deep; ctx.lineWidth = 1.7; ctx.beginPath();
+      M(s * 0.3, -s * 0.84); L(s * 0.38, -s * 1.32); M(-s * 0.3, -s * 0.84); L(-s * 0.38, -s * 1.32); ctx.stroke();
+      eyeD(s * 0.4, -s * 1.38, s * 0.13); eyeD(-s * 0.4, -s * 1.38, s * 0.13);
       break; }
     case 'gull': {
       const flap = Math.sin(t * 7 + c.wob) * 0.55;
@@ -685,7 +711,7 @@ function drawLord(ctx, g, c) {
   const halo = ctx.createRadialGradient(0, -H * 0.52, 8, 0, -H * 0.52, H * 0.78);
   halo.addColorStop(0, 'rgba(158,140,230,.17)'); halo.addColorStop(1, 'rgba(158,140,230,0)');
   ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, -H * 0.52, H * 0.78, 0, 7); ctx.fill();
-  ctx.save(); ctx.filter = 'brightness(.6) saturate(1.3) contrast(1.1)'; ctx.scale(U, U); ctx.lineWidth = 2.6 / U; ctx.strokeStyle = '#14161c'; ctx.fillStyle = def.col;
+  ctx.save(); ctx.filter = 'brightness(.48) saturate(1.25) contrast(1.12)'; ctx.scale(U, U); ctx.lineWidth = 2.6 / U; ctx.strokeStyle = '#14161c'; ctx.fillStyle = def.col;
   const bright = brightestLight(g, c.pos);
   const rimD = bright ? (Math.sign(dist(bright.pos, c.pos)) || 1) : (Math.sign(dist(g.player.pos, c.pos)) || 1);
   const rimStroke = (w = 1.7) => { ctx.save(); ctx.translate(rimD * 1.15, -0.9); ctx.strokeStyle = 'rgba(255,198,120,.8)'; ctx.lineWidth = w / U; ctx.stroke(); ctx.restore(); };
@@ -747,7 +773,7 @@ function drawLord(ctx, g, c) {
     ctx.strokeStyle = 'rgba(20,26,32,.8)'; ctx.lineWidth = 1.5 / U;
     for (const hx of [-3.6, -1, 1.8, 4.2]) { ctx.beginPath(); M(hx, -96.5); Q(hx + 1.2, -88, hx + 0.6, -79.5); ctx.stroke(); }
   } else if (c.lid === 'hollowchoir') {
-    ctx.fillStyle = dk(def.col, 0.3); // v3.1: a darker robe — nearer a silhouette
+    ctx.fillStyle = dk(def.col, 0.66); // v3.3: dark violet-black
     ctx.beginPath(); M(-31, 0); Q(-28, -46, -14, -79); Q(-7, -88, 0, -88);
     Q(7, -88, 14, -79); Q(28, -46, 31, 0);
     Q(16, -4, 0, -2); Q(-16, -4, -31, 0); ctx.closePath(); fin(ctx); rimStroke(1.8);
@@ -760,7 +786,7 @@ function drawLord(ctx, g, c) {
     fingers(ctx, -30, -87, -1, 5, '#14161c', 1.8 / U);
     fingers(ctx, 30, -87, 1, 5, '#14161c', 1.8 / U);
     ctx.lineWidth = 2.6 / U;
-    ell(ctx, 0, -82, 16.5, 13.5, dk(def.col, 0.3)); rimStroke(1.6);
+    ell(ctx, 0, -82, 16.5, 13.5, dk(def.col, 0.66)); rimStroke(1.6);
     ellF(ctx, 0, -82, 13.2, 10.6, '#07040f');
     const head = (hx, hy, r) => {
       cir(ctx, hx, hy, r, '#dcc6f7');

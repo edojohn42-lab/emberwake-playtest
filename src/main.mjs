@@ -66,7 +66,7 @@ function buildCraft() {
   $('cdBody').innerHTML = `${r.use}<br><span style="color:#ffd75e">${r.role}</span><br>NEEDS ${costHTML(r.cost)}<br>` +
     (spec.length ? `<span style="color:#9fe8da">${spec.join(' · ')}</span><br>` : '') +
     (G.owned[r.id] ? '<span style="color:#57d977">ALREADY YOURS</span>' : '');
-  $('craftFoot').textContent = `${RECIPES.length} RECIPES · ${MAT_IDS.length} MATERIALS · ${RECIPES.filter(x => x.kind === 'structure' || x.kind === 'station').length} STRUCTURES · ${FEATS.length} FEATS · ${BOONS.length} BOONS`;
+  $('craftFoot').textContent = `${RECIPES.length} RECIPES · ${MAT_IDS.length} MATERIALS · ${RECIPES.filter(x => x.kind === 'structure' || x.kind === 'station').length} STRUCTURES · ${FEATS.length} FEATS · ${BOONS.length} BOONS · 4 WEATHERS`;
 }
 
 // ------------------------------------------------------------- run screen
@@ -90,7 +90,7 @@ function buildRun() {
   const nextAt = { F: 2, E: 4, D: 6, C: 8, B: 10, A: 12, S: 12 }[G.grade];
   $('gradeNext').textContent = G.grade === 'S' ? 'THE TOP OF THE LADDER' : `NEXT: ${{ F: 'E', E: 'D', D: 'C', C: 'B', B: 'A', A: 'S' }[G.grade]} AT ${nextAt} NIGHTS HELD`;
   $('runBeacon').textContent = G.beaconLit ? 'BEACON: LIT' : `BEACON: STAGE ${G.beacon} OF 5`;
-  $('ringCount').textContent = ''; // the countdown lives in the dial pill now (v3) — no duplicate line
+  $('ringCount').textContent = 'WEATHER TODAY: ' + G.weather + ' · TOMORROW: ' + G.weatherNext;
   $('runFoot').textContent = MANIFEST();
   drawRingDial(G);
 }
@@ -190,7 +190,7 @@ function stageFromQuery() {
     // is left. dayPin (see frame()) holds the wall and cast on their
     // marks so the transition stays in frame until the capture.
     G.edge = mod(G.player.pos - 118, 1200); G.stageRun = true; G.dayPin = true; G.screen = 'play';
-    for (const [cid, off] of [['umbraling', -110], ['hound', -84], ['crab', -62], ['boar', 54], ['stag', 80]]) {
+    for (const [cid, off] of [['umbraling', -110], ['hound', -84], ['crab', -34], ['boar', 54], ['stag', 80]]) {
       const def = CREATURE[cid];
       G.creatures.push({ cid, pos: mod(G.player.pos + off, 1200), hp: def.hp, maxhp: def.hp, atkT: 0, dead: false, wob: Math.abs(off) });
     }

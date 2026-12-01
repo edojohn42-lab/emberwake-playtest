@@ -211,4 +211,4 @@ export const NODES = [
   ['crabrock', 'CRAB ROCK', [0, 7], { shell: 1, meat: 1 }, 'gather'], ['charlog', 'BURNT LOG', [2, 4], { charcoal: 1, wood: 1 }, 'gather'],
 ];
 export const MANIFEST = () =>
-  `12 NIGHTS · 4 NIGHT LORDS · ${CREATURES.length} CREATURES · ${RECIPES.length} RECIPES · ${STRUCTURES.length} STRUCTURES · ${MAT_IDS.length} MATERIALS · ${FEATS.length} FEATS · ${BOONS.length} BOONS · ${BIOMES.length} BIOMES`;
+  `12 NIGHTS · 4 NIGHT LORDS · ${CREATURES.length} CREATURES · ${RECIPES.length} RECIPES · ${STRUCTURES.length} STRUCTURES · ${MAT_IDS.length} MATERIALS · ${FEATS.length} FEATS · ${BOONS.length} BOONS · ${BIOMES.length} BIOMES · 4 WEATHERS`;
