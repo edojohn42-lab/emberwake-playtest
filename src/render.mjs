@@ -4,13 +4,18 @@
 import { RING, NIGHT_WIDTH, MATERIALS, RECIPE, CREATURE, LORDS, NIGHTS, BEACON_STAGES, MANIFEST, biomeAt } from './data.mjs';
 import { mod, dist, fmt, lights, nightGap, runSpeed, nightSpeed, beaconNext, hotbar } from './world.mjs';
 
-export const PX = 4; // pixels per pace
+export const PX = 4.6; // pixels per pace (v3: a closer camera — figures fill more of the frame)
 const $ = id => document.getElementById(id);
-const groundY = (H, dx) => H * 0.80 + dx * dx * 0.00055;
+const groundY = (H, dx) => H * 0.76 + dx * dx * 0.0008;
 // deterministic 0..1 hash of a world cell, so scenery is stable while scrolling
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
-// screen height of each lord: two and a half to three times the keeper's ~90 px
-export const LORD_H = { candleeater: 232, talldrowner: 282, hollowchoir: 252, unkindled: 268 };
+// mix two #rrggbb colours, f of the way from a to b — for rim bands and shades
+const mix = (a, b, f) => {
+  const pa = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.slice(i, i + 2), 16));
+  return `rgb(${pa.map((v, i) => Math.round(v + (pb[i] - v) * f)).join(',')})`;
+};
+// screen height of each lord: two and a half to three times the keeper
+export const LORD_H = { candleeater: 258, talldrowner: 312, hollowchoir: 280, unkindled: 296 };
 
 export function darkness(g) {
   if (g.inNight) return 1;
@@ -21,13 +26,17 @@ export function darkness(g) {
 export function drawWorld(cv, g) {
   const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, cx = W / 2;
   const dark = darkness(g), p = g.player;
+  // v3 sky: the palette keys off whether the night is ON you, not how near
+  // it walks — his day frame stays bright teal-and-cream at 0:06 to
+  // nightfall, so ours no longer dusk-shifts the whole sky as it approaches
   const sky = ctx.createLinearGradient(0, 0, 0, H);
-  const top = dark > 0.6 ? '#070d1d' : dark > 0.2 ? '#3a3f5e' : '#a8d4e8';
-  const mid = dark > 0.6 ? '#101a30' : dark > 0.2 ? '#8a6a72' : '#f2d492';
-  sky.addColorStop(0, top); sky.addColorStop(0.62, mid); sky.addColorStop(1, mid);
+  const stops = g.inNight ? ['#05081a', '#0a1226', '#1a2a4a']
+    : dark > 0.3 ? ['#6f7fc4', '#d99a86', '#ffd9a0']
+    : ['#74c3e6', '#bfe6cf', '#fdf0bd'];
+  sky.addColorStop(0, stops[0]); sky.addColorStop(0.55, stops[1]); sky.addColorStop(1, stops[2]);
   ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
   // stars: three sizes, a slow twinkle, denser toward the top of the sky
-  if (dark > 0.3) {
+  if (g.inNight) {
     for (let i = 0; i < 150; i++) {
       const x = (i * 173.3) % W, y = (i * 97.7) % (H * 0.58);
       const tw = 0.6 + 0.4 * Math.sin(g.t * 1.6 + i * 1.37);
@@ -75,10 +84,11 @@ export function drawWorld(cv, g) {
       pts.push([x, y, mod(p.pos + (x - cx) / PX * par, RING)]); ctx.lineTo(x, y);
     }
     ctx.lineTo(W + 40, H); ctx.closePath();
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = dark > 0.6 ? (par < 0.5 ? '#0e1830' : '#16223c') : biomeAt(mod(p.pos + 320 * par, RING)).dark;
+    ctx.globalAlpha = alpha * (g.inNight ? 1 : 0.66);
+    ctx.fillStyle = g.inNight ? (par < 0.5 ? '#0e1830' : '#16223c') : biomeAt(mod(p.pos + 320 * par, RING)).ground;
     ctx.fill(); ctx.globalAlpha = 1;
-    ctx.fillStyle = 'rgba(8,12,22,.55)'; ctx.strokeStyle = 'rgba(8,12,22,.55)';
+    const propA = g.inNight ? '.55' : '.32';
+    ctx.fillStyle = `rgba(8,12,22,${propA})`; ctx.strokeStyle = `rgba(8,12,22,${propA})`;
     for (const [x, y, wp] of pts) {
       const anchor = Math.floor(wp / 47);
       if (hash(anchor * 3.1 + par * 10) > 0.5 || Math.abs(wp - (anchor * 47 + 23.5)) > 13) continue;
@@ -97,26 +107,39 @@ export function drawWorld(cv, g) {
   // ground: one curved sheet whose biome colours blend across their borders,
   // so the ring reads as a single world with no vertical seam lines
   const ggrad = ctx.createLinearGradient(0, 0, W, 0);
+  const bgrad = ctx.createLinearGradient(0, 0, W, 0); // the same sweep, whitened — the world's lit top surface
   { let last = null, lastStop = 0;
     for (let x = 0; x <= W; x += 24) {
       const b = biomeAt(mod(p.pos + (x - cx) / PX, RING));
       if (b !== last) {
-        if (last === null) ggrad.addColorStop(0, b.ground);
+        if (last === null) { ggrad.addColorStop(0, b.ground); bgrad.addColorStop(0, mix(b.ground, '#fff6da', .52)); }
         else {
           const s1 = Math.min(1, Math.max(lastStop, (x - 15) / W)), s2 = Math.min(1, Math.max(s1, (x + 15) / W));
-          ggrad.addColorStop(s1, last.ground); ggrad.addColorStop(s2, b.ground); lastStop = s2;
+          ggrad.addColorStop(s1, last.ground); ggrad.addColorStop(s2, b.ground);
+          bgrad.addColorStop(s1, mix(last.ground, '#fff6da', .52)); bgrad.addColorStop(s2, mix(b.ground, '#fff6da', .52)); lastStop = s2;
         }
         last = b;
       }
     }
-    if (lastStop < 1) ggrad.addColorStop(1, last.ground);
+    if (lastStop < 1) { ggrad.addColorStop(1, last.ground); bgrad.addColorStop(1, mix(last.ground, '#fff6da', .52)); }
   }
   ctx.beginPath(); ctx.moveTo(0, groundY(H, -cx));
   for (let x = 0; x <= W; x += 24) ctx.lineTo(x, groundY(H, x - cx));
   ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath();
   ctx.fillStyle = ggrad; ctx.fill();
-  // a lit rim along the curve and a soft shadow just under it
-  for (const [off, col] of [[0, 'rgba(255,255,255,.13)'], [5, 'rgba(0,0,0,.22)']]) {
+  // v3 world disc: a pale lit band along the curve (the surface you walk
+  // on), then a shaded underside below it — the ring reads as a planet
+  // cross-section, not a hillside
+  ctx.beginPath();
+  for (let x = 0; x <= W; x += 24) { const y = groundY(H, x - cx) + 21; x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath();
+  ctx.fillStyle = 'rgba(26,18,10,.48)'; ctx.fill();
+  ctx.beginPath();
+  for (let x = 0; x <= W; x += 24) { const y = groundY(H, x - cx); x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+  for (let x = W; x >= 0; x -= 24) ctx.lineTo(x, groundY(H, x - cx) + 21);
+  ctx.closePath(); ctx.fillStyle = bgrad; ctx.fill();
+  // a lit rim along the curve and a soft shadow just under the band
+  for (const [off, col] of [[0, 'rgba(255,255,255,.20)'], [23, 'rgba(0,0,0,.25)']]) {
     ctx.beginPath();
     for (let x = 0; x <= W; x += 24) { const y = groundY(H, x - cx) + off; x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
     ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
@@ -179,6 +202,13 @@ export function drawWorld(cv, g) {
       for (let y = 0; y <= H; y += 22) { const rx = edgeX + Math.sin(y * 0.021 + g.t * 0.7) * 5; y === 0 ? ctx.moveTo(rx, y) : ctx.lineTo(rx, y); }
       ctx.stroke();
     }
+    // v3: a pale-gold dawn glow on the day side of the wall — the part of
+    // the world the night has not reached still holds the light
+    if (g.inNight && edgeX > -260 && edgeX < W + 260) {
+      const dg = ctx.createRadialGradient(edgeX + 210, H * 0.60, 10, edgeX + 210, H * 0.60, 330);
+      dg.addColorStop(0, 'rgba(255,214,140,.20)'); dg.addColorStop(1, 'rgba(255,214,140,0)');
+      ctx.fillStyle = dg; ctx.fillRect(Math.max(0, edgeX - 120), 0, W - Math.max(0, edgeX - 120), H);
+    }
   }
   // gather nodes
   for (const n of g.nodes) { if (n.left <= 0) continue; const x = sx(n.pos); if (x < -40 || x > W + 40) continue; drawNode(ctx, n, x, sy(n.pos), dark); }
@@ -186,19 +216,22 @@ export function drawWorld(cv, g) {
   for (const s of g.structures) { const x = sx(s.pos); if (x < -60 || x > W + 60) continue; drawStructure(ctx, g, s, x, sy(s.pos)); }
   drawBeacon(ctx, g, sx(0), sy(0), dark);
   // light: a warm pool pooled on the ground, then the glow itself, wide and hot
+  // (v3: damped in daylight — at full strength it blew out to a white blob
+  // over the bright ground in the day frame)
+  const dayF = g.inNight ? 1 : 0.38;
   for (const L of lights(g)) {
     const x = sx(L.pos); if (x < -320 || x > W + 320) continue;
-    ctx.fillStyle = `rgba(255,176,80,${0.10 + dark * 0.09})`;
+    ctx.fillStyle = `rgba(255,176,80,${(0.10 + dark * 0.09) * dayF})`;
     ctx.beginPath(); ctx.ellipse(x, sy(L.pos) + 4, L.r * PX * 1.02, 11 + L.r * 0.32, 0, 0, 7); ctx.fill();
   }
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   for (const L of lights(g)) {
     const x = sx(L.pos); if (x < -340 || x > W + 340) continue;
     const r = L.r * PX * 1.35, gr = ctx.createRadialGradient(x, sy(L.pos) - 22, 4, x, sy(L.pos) - 22, r);
-    gr.addColorStop(0, `rgba(255,190,80,${0.30 + dark * 0.20})`); gr.addColorStop(1, 'rgba(255,150,40,0)');
+    gr.addColorStop(0, `rgba(255,190,80,${(0.30 + dark * 0.20) * dayF})`); gr.addColorStop(1, 'rgba(255,150,40,0)');
     ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(x, sy(L.pos) - 22, r, r * 0.6, 0, 0, 7); ctx.fill();
     const rc = r * 0.42, gc = ctx.createRadialGradient(x, sy(L.pos) - 22, 2, x, sy(L.pos) - 22, rc);
-    gc.addColorStop(0, `rgba(255,232,175,${0.30 + dark * 0.22})`); gc.addColorStop(1, 'rgba(255,200,90,0)');
+    gc.addColorStop(0, `rgba(255,232,175,${(0.30 + dark * 0.22) * dayF})`); gc.addColorStop(1, 'rgba(255,200,90,0)');
     ctx.fillStyle = gc; ctx.beginPath(); ctx.arc(x, sy(L.pos) - 22, rc, 0, 7); ctx.fill();
   }
   ctx.restore();
@@ -222,14 +255,14 @@ export function drawWorld(cv, g) {
     const wEst = ctx.measureText(c.lid ? LORDS[c.lid].name : CREATURE[c.cid].name).width + 64;
     let dy = 0;
     for (let tries = 0; tries < 4; tries++) {
-      const top = sy(c.pos) - (c.lid ? LORD_H[c.lid] + 36 : 66) + dy;
+      const top = sy(c.pos) - (c.lid ? LORD_H[c.lid] + 36 : 86) + dy;
       if (!placed.some(r => Math.abs(r.x - x) < (r.w + wEst) / 2 && Math.abs(r.top - top) < 36)) { placed.push({ x, top, w: wEst }); break; }
       dy -= 38;
     }
     drawLabel(ctx, g, c, x, sy(c.pos) + dy);
   }
   // weather
-  if (g.weather === 'RAIN') { ctx.strokeStyle = 'rgba(200,220,255,.4)'; ctx.beginPath(); for (let i = 0; i < 70; i++) { const x = (i * 61 + g.t * 620) % (W + 60), y = (i * 89 + g.t * 900) % H; ctx.moveTo(x, y); ctx.lineTo(x - 7, y + 18); } ctx.stroke(); }
+  if (g.weather === 'RAIN') { ctx.strokeStyle = 'rgba(215,232,255,.62)'; ctx.lineWidth = 1.3; ctx.beginPath(); for (let i = 0; i < 160; i++) { const x = (i * 61 + g.t * 620) % (W + 60), y = (i * 89 + g.t * 900) % H; ctx.moveTo(x, y); ctx.lineTo(x - 9, y + 26); } ctx.stroke(); ctx.lineWidth = 1; }
   if (g.weather === 'ASHFALL') { ctx.fillStyle = 'rgba(200,190,180,.5)'; for (let i = 0; i < 46; i++) { const x = (i * 83 + Math.sin(g.t + i) * 22 + g.t * 14) % W, y = (i * 67 + g.t * 36) % H; ctx.fillRect(x, y, 3, 3); } }
   // popups
   ctx.textAlign = 'center';
@@ -238,14 +271,14 @@ export function drawWorld(cv, g) {
     ctx.globalAlpha = Math.max(0, 1 - pp.t / 1.4);
     ctx.font = '700 15px "Segoe UI"'; ctx.fillStyle = '#0a1120';
     const w = ctx.measureText(pp.text).width + 14;
-    ctx.beginPath(); ctx.roundRect(x - w / 2, sy(pp.pos) - 118 - pp.t * 26, w, 22, 6); ctx.fill();
-    ctx.fillStyle = pp.col; ctx.fillText(pp.text, x, sy(pp.pos) - 102 - pp.t * 26);
+    ctx.beginPath(); ctx.roundRect(x - w / 2, sy(pp.pos) - 128 - pp.t * 26, w, 22, 6); ctx.fill();
+    ctx.fillStyle = pp.col; ctx.fillText(pp.text, x, sy(pp.pos) - 112 - pp.t * 26);
     ctx.globalAlpha = 1;
   }
 }
 
 function drawNode(ctx, n, x, y, dark) {
-  ctx.save(); ctx.translate(x, y); ctx.scale(1.3, 1.3); ctx.lineWidth = 2.5; ctx.strokeStyle = '#20242c';
+  ctx.save(); ctx.translate(x, y); ctx.scale(1.55, 1.55); ctx.lineWidth = 2.2; ctx.strokeStyle = '#20242c';
   const K = n.kind;
   if (K === 'palm' || K === 'resinpine' || K === 'deadwood') {
     ctx.strokeStyle = '#6e4f35'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(4, -34, 9, -52); ctx.stroke();
@@ -264,7 +297,7 @@ function drawNode(ctx, n, x, y, dark) {
 }
 
 function drawStructure(ctx, g, s, x, y) {
-  const r = RECIPE[s.id]; ctx.save(); ctx.translate(x, y); ctx.scale(1.25, 1.25); ctx.lineWidth = 2.5; ctx.strokeStyle = '#20242c';
+  const r = RECIPE[s.id]; ctx.save(); ctx.translate(x, y); ctx.scale(1.5, 1.5); ctx.lineWidth = 2.2; ctx.strokeStyle = '#20242c';
   const fl = 0.85 + Math.sin(g.t * 11 + x) * 0.15;
   const flame = h => { ctx.fillStyle = '#ff7a2e'; ctx.beginPath(); ctx.moveTo(-6, 0); ctx.quadraticCurveTo(0, -h * fl, 6, 0); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#ffd75e'; ctx.beginPath(); ctx.moveTo(-3, 0); ctx.quadraticCurveTo(0, -h * 0.6 * fl, 3, 0); ctx.closePath(); ctx.fill(); };
   switch (s.id) {
@@ -301,7 +334,7 @@ function drawStructure(ctx, g, s, x, y) {
 
 function drawBeacon(ctx, g, x, y, dark) {
   if (x < -90 || x > ctx.canvas.width + 90) return;
-  ctx.save(); ctx.translate(x, y); ctx.scale(1.2, 1.2); ctx.lineWidth = 2.5; ctx.strokeStyle = '#20242c';
+  ctx.save(); ctx.translate(x, y); ctx.scale(1.42, 1.42); ctx.lineWidth = 2.2; ctx.strokeStyle = '#20242c';
   const h = [0, 26, 74, 96, 118, 132][g.beacon];
   ctx.fillStyle = '#6e5830'; ctx.fillRect(-20, -8, 40, 8);
   if (g.beacon >= 1) { ctx.fillStyle = '#7d8590'; ctx.beginPath(); ctx.moveTo(-16, -8); ctx.lineTo(-9, -30); ctx.lineTo(9, -30); ctx.lineTo(16, -8); ctx.closePath(); ctx.fill(); ctx.stroke(); }
@@ -333,7 +366,12 @@ function body(ctx, col, s, legSwing) {
 function drawLord(ctx, g, c) {
   const def = LORDS[c.lid], H = LORD_H[c.lid], U = H / 102, t = g.t;
   ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.beginPath(); ctx.ellipse(0, 2, H * 0.30, 5, 0, 0, 7); ctx.fill();
-  ctx.save(); ctx.scale(U, U); ctx.lineWidth = 2.6 / U; ctx.strokeStyle = '#14161c'; ctx.fillStyle = def.col;
+  // v3: a cold halo behind the lord, and the body drawn darker and richer
+  // than its paint colour — a silhouette with lit features, not a pastel toy
+  const halo = ctx.createRadialGradient(0, -H * 0.52, 8, 0, -H * 0.52, H * 0.78);
+  halo.addColorStop(0, 'rgba(158,140,230,.17)'); halo.addColorStop(1, 'rgba(158,140,230,0)');
+  ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, -H * 0.52, H * 0.78, 0, 7); ctx.fill();
+  ctx.save(); ctx.filter = 'brightness(.76) saturate(1.18) contrast(1.05)'; ctx.scale(U, U); ctx.lineWidth = 2.6 / U; ctx.strokeStyle = '#14161c'; ctx.fillStyle = def.col;
   if (c.lid === 'candleeater') {
     // a melting candle pillar: dripped hem, wax runs, a face melted into the wax
     ctx.beginPath(); ctx.moveTo(-25, -2);
@@ -454,7 +492,7 @@ function drawCreature(ctx, g, c, x, y, dark) {
   if (c.lid) { drawLord(ctx, g, c); ctx.restore(); return; }
   const def = CREATURE[c.cid];
   ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(0, 2, def.size * 1.15, 3.2, 0, 0, 7); ctx.fill();
-  ctx.scale(1.35, 1.35);
+  ctx.scale(1.75, 1.75);
   if (def.id === 'gull' || def.id === 'bat' || def.id === 'ashmoth') ctx.translate(0, -46 - Math.sin(g.t * 2 + c.wob) * 6);
   body(ctx, def.col, def.size, Math.sin(g.t * 6 + c.wob) * 3);
   if (dark > 0.4 && def.when === 'night') { ctx.fillStyle = '#7fe3d0'; ctx.beginPath(); ctx.arc(def.size * 0.62, -def.size * 1.34, 2.2, 0, 7); ctx.arc(def.size * 0.86, -def.size * 1.34, 2.2, 0, 7); ctx.fill(); }
@@ -463,8 +501,8 @@ function drawCreature(ctx, g, c, x, y, dark) {
 }
 function drawPlayer(ctx, g, x, y, dark) {
   const p = g.player; ctx.save(); ctx.translate(x, y);
-  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(0, 2, 14, 3.6, 0, 0, 7); ctx.fill();
-  ctx.scale(p.face * 1.5, 1.5);
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(0, 2, 22, 5, 0, 0, 7); ctx.fill();
+  ctx.scale(p.face * 2.55, 2.55);
   ctx.lineWidth = 2.5; ctx.strokeStyle = '#14161c';
   const step = p.move !== 0 ? Math.sin(g.t * (p.run ? 13 : 8)) * 6 : 0;
   ctx.beginPath(); ctx.moveTo(-3, -18); ctx.lineTo(-3 + step, 0); ctx.moveTo(3, -18); ctx.lineTo(3 - step, 0); ctx.stroke();
@@ -487,7 +525,7 @@ function drawLabel(ctx, g, c, x, y) {
     if (g.boons.includes('NL') && def.when === 'night') line2 += ` · HP ${Math.ceil(c.hp)}`;
   }
   ctx.font = '800 12.5px "Segoe UI"'; const w = Math.max(ctx.measureText(line1).width, ctx.measureText(line2).width) + 18;
-  const ly = y - (c.lid ? LORD_H[c.lid] + 36 : 66);
+  const ly = y - (c.lid ? LORD_H[c.lid] + 36 : 86);
   ctx.fillStyle = 'rgba(9,16,32,.94)'; ctx.strokeStyle = '#5fb8c9'; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.roundRect(x - w / 2, ly, w, 34, 7); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(line1, x, ly + 15);
@@ -498,39 +536,63 @@ function drawLabel(ctx, g, c, x, y) {
 function drawDialBase(ctx, g, cx, cy, R, big) {
   ctx.save(); ctx.translate(cx, cy);
   ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.fillStyle = '#0d1526'; ctx.fill();
-  ctx.lineWidth = 2; ctx.strokeStyle = '#d9a441'; ctx.stroke();
   const th = pos => -Math.PI / 2 + dist(pos, g.player.pos) / RING * Math.PI * 2;
-  // biome ticks
-  for (let i = 0; i < 8; i++) { const a = th(i * 150 + 75); ctx.fillStyle = biomeAt(i * 150 + 75).ground; ctx.beginPath(); ctx.arc(Math.cos(a) * (R - 7), Math.sin(a) * (R - 7), big ? 5 : 3.4, 0, 7); ctx.fill(); }
-  // the dark sector
-  ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R - 3, th(g.edge), th(mod(g.edge - NIGHT_WIDTH, RING)), true); ctx.closePath();
-  ctx.fillStyle = 'rgba(43,34,80,.95)'; ctx.fill();
+  // v3: the disc is a MAP — eight saturated biome wedges tile the whole
+  // circle (his run dial reads as a world, not a gauge)
+  ctx.save(); ctx.beginPath(); ctx.arc(0, 0, R - 2, 0, 7); ctx.clip();
+  for (let i = 0; i < 8; i++) {
+    const a0 = -Math.PI / 2 + mod(i * 150 - g.player.pos, RING) / RING * Math.PI * 2, span = 150 / RING * Math.PI * 2;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, a0, a0 + span + 0.01); ctx.closePath();
+    ctx.globalAlpha = .88; ctx.fillStyle = biomeAt(i * 150 + 75).ground; ctx.fill(); ctx.globalAlpha = 1;
+  }
+  // the dark sector over the wedges: slate, not purple
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, th(g.edge), th(mod(g.edge - NIGHT_WIDTH, RING)), true); ctx.closePath();
+  ctx.fillStyle = 'rgba(24,34,48,.84)'; ctx.fill();
+  // a dashed orbit ring inside the rim
+  ctx.beginPath(); ctx.arc(0, 0, R - (big ? 16 : 8), 0, 7); ctx.setLineDash([3, 6]); ctx.strokeStyle = 'rgba(244,232,196,.45)'; ctx.lineWidth = 1.4; ctx.stroke(); ctx.setLineDash([]);
+  ctx.restore();
+  ctx.lineWidth = 2; ctx.strokeStyle = '#d9a441'; ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.stroke();
+  // creature faces on the rim at each biome's heart
+  for (let i = 0; i < 8; i++) {
+    const a = th(i * 150 + 75), fx = Math.cos(a) * (R - (big ? 9 : 5)), fy = Math.sin(a) * (R - (big ? 9 : 5)), fr = big ? 7.5 : 4.6;
+    ctx.fillStyle = '#101725'; ctx.beginPath(); ctx.arc(fx, fy, fr, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(240,230,200,.5)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = '#7fe3d0'; ctx.beginPath(); ctx.arc(fx - fr * 0.34, fy - fr * 0.1, big ? 1.5 : 1, 0, 7); ctx.arc(fx + fr * 0.34, fy - fr * 0.1, big ? 1.5 : 1, 0, 7); ctx.fill();
+  }
   // sun on the day side, moon in the dark
   const sa = th(mod(g.edge + NIGHT_WIDTH + (RING - NIGHT_WIDTH) / 2, RING));
   ctx.fillStyle = '#ffd75e'; ctx.beginPath(); ctx.arc(Math.cos(sa) * (R * 0.62), Math.sin(sa) * (R * 0.62), big ? 13 : 8, 0, 7); ctx.fill();
   const ma = th(mod(g.edge - NIGHT_WIDTH / 2, RING));
   ctx.fillStyle = '#e8ecf2'; ctx.beginPath(); ctx.arc(Math.cos(ma) * (R * 0.62), Math.sin(ma) * (R * 0.62), big ? 10 : 6, 0, 7); ctx.fill();
-  // beacon marker and you
-  const ba = th(0); ctx.fillStyle = '#ffd75e'; ctx.fillRect(Math.cos(ba) * (R - 4) - 2.5, Math.sin(ba) * (R - 4) - 2.5, 5, 5);
+  // camp marker at the beacon: a small gold tent on the rim
+  const ba = th(0), bx = Math.cos(ba) * (R - (big ? 21 : 11)), by = Math.sin(ba) * (R - (big ? 21 : 11));
+  ctx.fillStyle = '#ffd75e'; ctx.beginPath(); ctx.moveTo(bx - 6, by + 5); ctx.lineTo(bx, by - 6); ctx.lineTo(bx + 6, by + 5); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(0, -R - 2); ctx.lineTo(-6, -R + 9); ctx.lineTo(6, -R + 9); ctx.closePath(); ctx.fill();
   ctx.restore();
 }
 export function drawDial(g) { const cv = $('dial'); if (cv) drawDialBase(cv.getContext('2d'), g, 82, 82, 74, false); }
 export function drawRingDial(g) {
   const cv = $('ringDial'); if (!cv) return; const ctx = cv.getContext('2d');
-  ctx.clearRect(0, 0, 430, 430); drawDialBase(ctx, g, 215, 215, 168, true);
-  ctx.font = '13px Anton'; ctx.textAlign = 'center';
+  ctx.clearRect(0, 0, 430, 430); drawDialBase(ctx, g, 215, 215, 198, true);
+  // biome names ride INSIDE their wedges, white with a dark shadow (v3)
+  ctx.font = '15px Anton'; ctx.textAlign = 'center';
+  ctx.shadowColor = 'rgba(5,8,16,.9)'; ctx.shadowBlur = 5;
   for (let i = 0; i < 8; i++) {
-    const a = -Math.PI / 2 + dist(i * 150 + 75, g.player.pos) / RING * Math.PI * 2;
-    ctx.fillStyle = biomeAt(i * 150 + 75).ground;
-    ctx.fillText(biomeAt(i * 150 + 75).name, 215 + Math.cos(a) * 188, 215 + Math.sin(a) * 188 + 5);
+    const a = -Math.PI / 2 + mod(i * 150 + 75 - g.player.pos, RING) / RING * Math.PI * 2;
+    ctx.fillStyle = '#fff';
+    ctx.fillText(biomeAt(i * 150 + 75).name, 215 + Math.cos(a) * 126, 215 + Math.sin(a) * 126 + 5);
   }
+  ctx.shadowBlur = 0;
   ctx.fillStyle = '#0d1526'; ctx.strokeStyle = '#ff7a5e'; ctx.lineWidth = 1.5;
   const label = g.inNight ? 'THE NIGHT IS ON YOU' : 'NIGHT HERE IN ' + fmt(nightGap(g) / nightSpeed(g));
   ctx.font = '800 14px "Segoe UI"'; const w = ctx.measureText(label).width + 20;
   ctx.beginPath(); ctx.roundRect(215 - w / 2, 200, w, 28, 7); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#fff'; ctx.fillText(label, 215, 219);
-  ctx.fillStyle = '#ffd75e'; ctx.font = '13px Anton'; ctx.fillText('YOU', 215, 32);
+  // a YOU pill riding the dial at the camp, the way his map marks it
+  const ba = -Math.PI / 2 + dist(0, g.player.pos) / RING * Math.PI * 2, ux = 215 + Math.cos(ba) * 158, uy = 215 + Math.sin(ba) * 158;
+  ctx.fillStyle = '#0d1526'; ctx.strokeStyle = '#ffd75e'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.roundRect(ux - 21, uy - 11, 42, 22, 6); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.font = '12px Anton'; ctx.fillText('YOU', ux, uy + 4);
 }
 
 // ------------------------------------------------------------- HUD

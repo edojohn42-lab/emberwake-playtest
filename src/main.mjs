@@ -1,4 +1,4 @@
-// EMBERWAKE v2 — main.mjs: input, screens, the frame loop, the ?shot= staging hook
+// EMBERWAKE v3 — main.mjs: input, screens, the frame loop, the ?shot= staging hook
 // and the window.__EMBER2 state hook the headless checks drive.
 import { MATERIALS, MAT_IDS, RECIPES, RECIPE, CATS, NIGHTS, LORDS, CREATURE, FEATS, BOONS, BOON, MANIFEST } from './data.mjs';
 import { createGame, update, craft, gather, feedFire, buildBeacon, useSelected, chooseBoon, hotbar, mod, dist, fmt, nightGap, nightSpeed } from './world.mjs';
@@ -38,7 +38,7 @@ function buildCraft() {
     RECIPES.filter(r => r.cat === cat).map(r => {
       const afford = Object.entries(r.cost).every(([m, n]) => (G.inv[m] || 0) >= n);
       return `<div class="card${r.id === selRecipe ? ' sel' : ''}${afford ? '' : ' dim'}" data-id="${r.id}">
-        <div class="nm">${r.name}</div><div class="use">${r.use}</div>
+        <div class="nm"><span class="cic">${r.id.slice(0, 2).toUpperCase()}</span>${r.name}</div><div class="use">${r.use}</div>
         <div class="cost">NEEDS ${Object.entries(r.cost).map(([m, n]) => `${n} ${SHORT[m]}`).join(', ')}</div>
         <div class="role">${r.role}</div></div>`;
     }).join('') + '</div>').join('');
@@ -52,7 +52,19 @@ function buildCraft() {
   $('campLine2').textContent = fire ? (fire.fuel > 0 ? `FIRE OUT IN ${Math.ceil(fire.fuel)} S IF UNFED` : 'THE CAMP FIRE IS OUT') : 'NO FIRE LIT AT CAMP';
   const r = RECIPE[selRecipe];
   $('cdName').textContent = r.name;
+  // a plain-language spec line from the recipe's own numbers (v3)
+  const fx = r.fx || {}, spec = [];
+  if (fx.light) spec.push(`LIGHT ${fx.light} PACES`);
+  if (fx.fuel) spec.push(`BURNS ${fx.fuel} S FED`);
+  if (fx.burn) spec.push(`BURNS ${fx.burn} S IN HAND`);
+  if (fx.dmg) spec.push(`DAMAGE ${fx.dmg}`);
+  if (fx.hp && r.kind === 'structure') spec.push(`WALL ${fx.hp} HP`);
+  if (fx.thorn) spec.push(`THORNS ${fx.thorn} DAMAGE`);
+  if (fx.eat) spec.push(`RESTORES ${fx.eat} HUNGER`);
+  if (fx.heal) spec.push(`MENDS ${fx.heal} HEALTH`);
+  if (fx.warm) spec.push(`WARMS ${fx.warm}`);
   $('cdBody').innerHTML = `${r.use}<br><span style="color:#ffd75e">${r.role}</span><br>NEEDS ${costHTML(r.cost)}<br>` +
+    (spec.length ? `<span style="color:#9fe8da">${spec.join(' · ')}</span><br>` : '') +
     (G.owned[r.id] ? '<span style="color:#57d977">ALREADY YOURS</span>' : '');
   $('craftFoot').textContent = `${RECIPES.length} RECIPES · ${MAT_IDS.length} MATERIALS · ${RECIPES.filter(x => x.kind === 'structure' || x.kind === 'station').length} STRUCTURES · ${FEATS.length} FEATS · ${BOONS.length} BOONS`;
 }
@@ -67,7 +79,7 @@ function buildRun() {
     const lord = n.lord ? LORDS[n.lord] : null;
     return `<div class="nr${i < G.stats.nights ? ' held' : ''}${lord ? ' lord' : ''}${G.inNight && i === G.nightNum - 1 ? ' now' : ''}">
       <span>${lord ? '♛' : '†'}</span><span style="min-width:118px">${lord ? lord.name : 'NIGHT ' + n.n}<br><span class="sub2">${lord ? 'KEEPSAKE: ' + lord.keepsake + ' · ANSWER: ' + lord.answer : n.mix}</span></span>
-      <span class="bar2"><i style="width:${n.hunters / 18 * 100}%"></i></span><span class="cnt">${n.hunters}</span></div>`;
+      <span class="bar2"><i style="width:${n.hunters / 18 * 100}%;background:hsl(${Math.round(46 - n.hunters / 20 * 38)},92%,55%)"></i></span><span class="cnt">${n.hunters}</span></div>`;
   }).join('');
   const got = Object.keys(G.feats).length;
   $('featTitle').textContent = `FEATS ${got} OF ${FEATS.length}`;
@@ -78,7 +90,7 @@ function buildRun() {
   const nextAt = { F: 2, E: 4, D: 6, C: 8, B: 10, A: 12, S: 12 }[G.grade];
   $('gradeNext').textContent = G.grade === 'S' ? 'THE TOP OF THE LADDER' : `NEXT: ${{ F: 'E', E: 'D', D: 'C', C: 'B', B: 'A', A: 'S' }[G.grade]} AT ${nextAt} NIGHTS HELD`;
   $('runBeacon').textContent = G.beaconLit ? 'BEACON: LIT' : `BEACON: STAGE ${G.beacon} OF 5`;
-  $('ringCount').textContent = G.inNight ? 'THE NIGHT IS ON YOU' : 'NIGHT HERE IN ' + fmt(nightGap(G) / nightSpeed(G));
+  $('ringCount').textContent = ''; // the countdown lives in the dial pill now (v3) — no duplicate line
   $('runFoot').textContent = MANIFEST();
   drawRingDial(G);
 }
@@ -175,27 +187,38 @@ function stageFromQuery() {
     G.edge = mod(G.player.pos - 60, 1200); G.stageRun = true; G.screen = 'play';
     G.creatures.push({ cid: 'boar', pos: mod(G.player.pos + 38, 1200), hp: 34, maxhp: 34, atkT: 0, dead: false, wob: 1 });
     G.creatures.push({ cid: 'hound', pos: mod(G.player.pos - 34, 1200), hp: 24, maxhp: 24, atkT: 0, dead: false, wob: 2 });
+    // day life at the frame's edges, and a gather popup by the keeper (v3)
+    for (const [cid, off] of [['stag', 118], ['crab', -88]]) {
+      const def = CREATURE[cid];
+      G.creatures.push({ cid, pos: mod(G.player.pos + off, 1200), hp: def.hp, maxhp: def.hp, atkT: 0, dead: false, wob: 3 });
+    }
+    G.popups.push({ pos: mod(G.player.pos + 6, 1200), text: '+1 SALT', col: '#ffd75e', t: -0.9 }); // negative t: surfaces just before the capture
     return;
   }
   if (shot === 'lord') {
     campKit(G, true);
     const put = (id, pos, fuel) => { const r = RECIPE[id]; G.structures.push({ id, pos, hp: r.fx.hp || 9999, fuel: fuel ?? r.fx.fuel ?? 0, maxFuel: r.fx.fuel || 0 }); };
-    put('stonewall', 8); put('thornrow', 52); put('falsedawn', 84, 130);
-    put('rack', 20); put('perch', 64);
+    // v3 cover staging: the camp spreads along the rim, the fire burns low
+    // enough to carry the FIRE OUT warning, the keeper stands right of the
+    // fire facing it, and the lord is walked to its mark left of the fire
+    put('stonewall', 1156); put('rack', 1182); put('snare', 58); put('perch', 70);
+    put('chest', 84); put('thornrow', 108); // no false dawn in the cover: its 70-pace light made the hunter queue form on the keeper's spot
+    const cf = G.structures.find(s => s.id === 'campfire'); if (cf) cf.fuel = 75;
     // a crowd for the cover: hunters already closing on the camp's lights
-    for (const [cid, off] of [['hound', -30], ['wisp', 36], ['drowner', -58], ['ashmoth', 16]]) {
+    for (const [cid, off] of [['hound', -42], ['wisp', 36], ['drowner', -60], ['ashmoth', 14]]) {
       const def = CREATURE[cid];
-      G.creatures.push({ cid, pos: mod(40 + off, 1200), hp: def.hp, maxhp: def.hp, atkT: 0, dead: false, wob: Math.abs(off) });
+      G.creatures.push({ cid, pos: mod(30 + off, 1200), hp: def.hp, maxhp: def.hp, atkT: 0, dead: false, wob: Math.abs(off) });
     }
     G.nightNum = 8; G.stats.nights = 8; G.day = 9; G.beacon = 2;
-    G.player.pos = 40; // stand in the firelight, clear of the lord's path to the fire
-    G.edge = mod(G.player.pos + 26, 1200); // the dark is already on you; the lord comes with it
+    G.player.pos = 44; G.player.face = -1; // inside the firelight's heart — hunters queue at its edge (±32), clear of him
+    G.edge = mod(G.player.pos + 28, 1200); // the dark is already on you; the lord comes with it
+    G.coverPin = true; // the frame loop holds the composition (see frame())
     G.screen = 'play';
     return;
   }
   if (shot === 'run') {
     campKit(G, false); G.nightNum = 8; G.stats.nights = 8; G.day = 9; G.beacon = 2;
-    for (const f of ['firstcut', 'firstflame', 'wallwright', 'hunter', 'campchef', 'feddark', 'stonemason', 'outrunner']) G.feats[f] = true;
+    for (const f of ['firstcut', 'firstflame', 'wallwright', 'hunter', 'campchef', 'feddark', 'stonemason', 'outrunner', 'longlap', 'untouched', 'rainproof', 'glassblower']) G.feats[f] = true;
     G.boons = ['WK', 'FT', 'EM', 'FW', 'NL', 'TH', 'BR', 'ST'];
     G.grade = 'A'; G.screen = 'run'; show('run'); return;
   }
@@ -244,12 +267,41 @@ function frame(ts) {
   if (G.screen === 'play') {
     const wasLord = !!G.lord, wasNight = G.inNight;
     update(G, dt);
+    // staging only: the cover composition, PINNED every frame — the lord
+    // on its mark left of the fire, the crowd on marks around the camp,
+    // one hound holding the fire's edge so the FIRE OUT warning lives,
+    // and the keeper kept whole (free simulation kept walking hunters
+    // onto his spot and tinting the frame with the hurt flash)
+    if (G.coverPin) {
+      const lc = G.creatures.find(c => c.lid && !c.dead);
+      if (lc) {
+        lc.pos = 8;
+        const near = [-38, 36, -54, 58, -26, 68, -72, 78, -8, 24], far = [-104, 108, -118, 118, 100, -96];
+        const NOWAIT = { umbraling: 1, ashmoth: 1, bat: 1, thornback: 1 };
+        let ni = 0, fi = 0;
+        const fire = G.structures.find(s => s.id === 'campfire');
+        for (const c of G.creatures) {
+          if (c === lc || c.dead) continue;
+          if (c.coverPos == null) c.coverPos = mod(30 + (NOWAIT[c.cid] ? far[fi++ % far.length] : near[ni++ % near.length]), 1200);
+          c.pos = c.coverPos;
+        }
+        const h = G.creatures.find(c => c.cid === 'hound' && !c.dead);
+        if (h && fire) { h.pos = mod(fire.pos + 34, 1200); h.waitAt = fire; }
+        G.player.hp = G.player.maxhp || 100; G.player.hurtT = 0; G.popups.length = 0;
+      }
+    }
     if (G.lord && !wasLord) sfx.lord();
     if (G.inNight && !wasNight) sfx.night();
     if (G.screen !== 'play' && G.screen !== lastScreen) show(G.screen === 'won' ? 'victory' : G.screen);
   }
   cv.width = innerWidth; cv.height = innerHeight;
   drawWorld(cv, G);
+  // CAMP NOW is a live picture of the camp, not a text block (v3): while
+  // the craft screen is open, copy the camp slice of the world into it
+  if (G.screen === 'craft') {
+    const cc = $('campCv');
+    if (cc) cc.getContext('2d').drawImage(cv, cv.width * 0.14, cv.height * 0.34, cv.width * 0.72, cv.height * 0.48, 0, 0, cc.width, cc.height);
+  }
   if (G.screen !== 'title') updateHUD(G);
   if (G.screen === 'run') drawRingDial(G);
   lastScreen = G.screen;
