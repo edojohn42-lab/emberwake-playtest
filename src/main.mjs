@@ -1,6 +1,6 @@
 // EMBERWAKE v2 — main.mjs: input, screens, the frame loop, the ?shot= staging hook
 // and the window.__EMBER2 state hook the headless checks drive.
-import { MATERIALS, MAT_IDS, RECIPES, RECIPE, CATS, NIGHTS, LORDS, FEATS, BOONS, BOON, MANIFEST } from './data.mjs';
+import { MATERIALS, MAT_IDS, RECIPES, RECIPE, CATS, NIGHTS, LORDS, CREATURE, FEATS, BOONS, BOON, MANIFEST } from './data.mjs';
 import { createGame, update, craft, gather, feedFire, buildBeacon, useSelected, chooseBoon, hotbar, mod, dist, fmt, nightGap, nightSpeed } from './world.mjs';
 import { drawWorld, drawRingDial, updateHUD } from './render.mjs';
 import { sfx } from './audio.mjs';
@@ -181,6 +181,12 @@ function stageFromQuery() {
     campKit(G, true);
     const put = (id, pos, fuel) => { const r = RECIPE[id]; G.structures.push({ id, pos, hp: r.fx.hp || 9999, fuel: fuel ?? r.fx.fuel ?? 0, maxFuel: r.fx.fuel || 0 }); };
     put('stonewall', 8); put('thornrow', 52); put('falsedawn', 84, 130);
+    put('rack', 20); put('perch', 64);
+    // a crowd for the cover: hunters already closing on the camp's lights
+    for (const [cid, off] of [['hound', -30], ['wisp', 36], ['drowner', -58], ['ashmoth', 16]]) {
+      const def = CREATURE[cid];
+      G.creatures.push({ cid, pos: mod(40 + off, 1200), hp: def.hp, maxhp: def.hp, atkT: 0, dead: false, wob: Math.abs(off) });
+    }
     G.nightNum = 8; G.stats.nights = 8; G.day = 9; G.beacon = 2;
     G.player.pos = 40; // stand in the firelight, clear of the lord's path to the fire
     G.edge = mod(G.player.pos + 26, 1200); // the dark is already on you; the lord comes with it
